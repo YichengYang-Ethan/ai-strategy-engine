@@ -61,6 +61,7 @@ As of 2026-12-29 all eight steps are built. [docs/acceptance.md](docs/acceptance
 ## Rules the engine follows
 
 - Buy at the ask and sell at the bid. Never fill at the midpoint or the last trade.
+- A take profit never sells below its target. A stop sells at any bid, so on a thin book it can fill far below its level.
 - Live fills walk the visible order book, so a large order can fill partly or not at all.
 - Backtests act on one minute's quote and fill on the next one.
 - A daily scan looks at each market once, within 30 minutes of its time. If the worker was down, the scan is skipped and logged.
@@ -82,6 +83,8 @@ As of 2026-12-29 all eight steps are built. [docs/acceptance.md](docs/acceptance
 - Live scores come from an undocumented ESPN endpoint and can lag. The halftime rule is only checked against finished games so far.
 - Orders can go to Kalshi only. Polymarket is paper only.
 - The order code has been filled on Kalshi's demo exchange, in an unemployment market. No NBA or NFL strategy has been filled there, because Kalshi refused sports orders from where it was tested. Live has never been used.
+- The worker runs on one machine. It pauses while the computer sleeps and has to be started again after a reboot. The log says how long nothing was checked.
+- A restart clears the recent prices, so a momentum rule waits until its window has filled again.
 - Quotes are polled over REST. A websocket feed is a later step.
 
 ## Open questions for Kosmos

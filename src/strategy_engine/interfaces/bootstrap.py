@@ -5,6 +5,7 @@ from __future__ import annotations
 import time
 from collections.abc import Callable
 from decimal import Decimal
+from typing import Any
 
 from ..adapters import permit_file
 from ..adapters.codex import CodexCli
@@ -13,7 +14,7 @@ from ..adapters.history_cache import CachedHistory
 from ..adapters.http import JsonClient
 from ..adapters.kalshi import Kalshi
 from ..adapters.kalshi_orders import DEMO, LIVE, ROOT, KalshiOrders, KeyProblem
-from ..adapters.polymarket import Polymarket
+from ..adapters.polymarket import CLOB, DATA, GAMMA, Polymarket
 from ..adapters.sqlite_store import SqliteStore
 from ..application.board import Board
 from ..application.desk import PAPER, Account
@@ -24,6 +25,7 @@ from ..domain.market import Venue
 from ..ports import MarketData
 from .config import Config
 
+WORKER_TIMEOUT, WORKER_TRIES = 5.0, 3  # it comes back in five seconds anyway, so don't wait long
 DEMO_PERMIT = Permit(per_order=Decimal(100), per_day=Decimal(1000), until=None)  # mock funds
 
 
@@ -31,17 +33,21 @@ def now() -> int:
     return int(time.time())
 
 
-def venues(config: Config) -> dict[Venue, MarketData]:
+def venues(config: Config, **patience: Any) -> dict[Venue, MarketData]:
     """Orders can only be placed on Kalshi, so the other accounts see nothing else."""
+
+    def client(url: str, per_second: float) -> JsonClient:
+        return JsonClient(url, per_second, **patience)
+
     adapters: list[MarketData]
     match config.account:
         case AccountKind.PAPER:
-            adapters = [Kalshi(), Polymarket()]
+            books = Polymarket(client(GAMMA, 10), client(CLOB, 10), client(DATA, 10))
+            adapters = [Kalshi(client(LIVE + ROOT, 6)), books]
         case AccountKind.DEMO:
-            demo = JsonClient(DEMO + ROOT, per_second=6)
-            adapters = [Kalshi(demo, past=JsonClient(LIVE + ROOT, per_second=6))]
+            adapters = [Kalshi(client(DEMO + ROOT, 6), past=client(LIVE + ROOT, 6))]
         case AccountKind.LIVE:
-            adapters = [Kalshi()]
+            adapters = [Kalshi(client(LIVE + ROOT, 6))]
     return {a.venue: CachedHistory(a, config.history) for a in adapters}
 
 
@@ -77,5 +83,9 @@ def service_factory(config: Config) -> Callable[[], Service]:
     return lambda: Service(SqliteStore(config.database), data, scores, model, now, SqliteStore, trades)
 
 
-def build_worker(config: Config) -> Worker:
-    return Worker(SqliteStore(config.database), venues(config), Espn(), now, account(config))
+def build_workers(config: Config) -> list[Worker]:
+    """One per venue, each with its own connections, so a slow venue holds up nobody else's exits."""
+    data = venues(config, timeout=WORKER_TIMEOUT, attempts=WORKER_TRIES)
+    return [
+        Worker(SqliteStore(config.database), {v: d}, Espn(), now, account(config)) for v, d in data.items()
+    ]

@@ -14,3 +14,4 @@ One page per choice that would be expensive to reverse: what was chosen, why, an
 | [0008](0008-checks.md) | Checks that run on every change |
 | [0009](0009-web-chat.md) | A local web page over the same service |
 | [0010](0010-accounts-and-orders.md) | Three accounts, one engine, and an order that is sent once |
+| [0011](0011-running-unattended.md) | One worker, one loop per venue, exits first |

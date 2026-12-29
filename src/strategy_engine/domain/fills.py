@@ -53,10 +53,13 @@ def buy(book: Book, budget: Decimal, limit: Decimal, fees: FeeModel, min_order: 
     return _fill(parts, fees) if sum(q for q, _ in parts) >= max(min_order, 1) else None
 
 
-def sell(book: Book, qty: int, fees: FeeModel) -> Fill | None:
+def sell(book: Book, qty: int, fees: FeeModel, floor: Decimal | None = None) -> Fill | None:
+    """Sell what the book takes at `floor` or better. Without a floor, at any price somebody bids."""
     parts: Parts = []
     left = qty
     for price, size in book.bids:
+        if floor is not None and price < floor:
+            break
         if take := min(left, int(size)):
             parts.append((take, price))
             left -= take

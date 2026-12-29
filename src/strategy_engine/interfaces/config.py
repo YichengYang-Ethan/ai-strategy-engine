@@ -43,6 +43,10 @@ class Config:
         return self.home / "worker.pid"
 
     @property
+    def worker_lock(self) -> Path:
+        return self.home / "worker.lock"
+
+    @property
     def worker_log(self) -> Path:
         return self.home / "worker.log"
 

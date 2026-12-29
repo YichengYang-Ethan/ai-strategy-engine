@@ -23,6 +23,7 @@ from .backtest import Result, load, run
 from .desk import PAPER, Account
 from .drafting import Reply, Teams, Turn, propose_fix, respond
 from .engine import Engine
+from .exposure import Exposure
 from .snapshots import Snapshots, select
 
 GAMES_ONE_TEAM, GAMES_LEAGUE = 7, 16  # how many finished games a backtest covers by default
@@ -48,6 +49,7 @@ class Preview:
 
 @dataclass(frozen=True, slots=True)
 class Activation:
+    account: AccountKind
     strategy_id: int
     version: int
     markets: int
@@ -113,7 +115,7 @@ class Service:
         current = self.latest(sid).spec if sid else None
         state = _state_for_model(self.status(sid), self.events(sid)) if sid else "none"
         reply = respond(self._model, history, current, self._known_teams(), state)
-        said, now = history[-1][1], self._clock()
+        said, now = "\n".join(text for who, text in history if who == "user"), self._clock()
         if reply.action == "draft" and reply.spec:
             if sid:
                 self._store.revise(sid, reply.spec, said, now)
@@ -164,7 +166,8 @@ class Service:
         """
         rounds: list[Round] = []
         latest = self.latest(sid)
-        requests = [self._store.version(sid, n).request for n in range(1, latest.number + 1)]
+        said = [self._store.version(sid, n).request for n in range(1, latest.number + 1)]
+        requests = list(dict.fromkeys(line for text in said for line in text.splitlines() if line))
         spec, replay = latest.spec, self._replay(latest.spec, games)
         while True:
             result = replay(spec)
@@ -201,7 +204,7 @@ class Service:
             raise NotAllowed("no open market matches this strategy right now")
         one_game = latest.spec.universe.scope == "next_game"
         self._store.activate(sid, latest.number, now, found[0].market.event_id if one_game else None)
-        return Activation(sid, latest.number, len(found))
+        return Activation(self._account.kind, sid, latest.number, len(found))
 
     def _check_account(self, spec: StrategySpec) -> None:
         """Refuse a strategy that this account could never fill, before it starts."""
@@ -237,7 +240,7 @@ class Service:
             except SourceUnavailable as e:
                 problem = problem or f"the exchange does not answer: {e}"
         day = trading_day(self._clock())
-        spent = sum((self._store.spent_on(s.id, day) for s in self._store.strategies()), Decimal(0))
+        spent = Exposure(self._store).spent_by_all(day)
         return AccountStatus(self._account.kind, not problem, problem, cash, permit, spent, missing)
 
     def _missing(self, exchange: Exchange) -> list[str]:
@@ -253,7 +256,9 @@ class Service:
         return self._clock()
 
     def heartbeat(self) -> Heartbeat | None:
-        return self._store.heartbeat()
+        """The venue that was checked longest ago decides, so one that hangs can't hide behind the other."""
+        beats = self._store.heartbeats().values()
+        return Heartbeat(min(b.ts for b in beats), sum(b.markets for b in beats)) if beats else None
 
     def pause(self, sid: int) -> None:
         """Stops new entries. Positions already open keep their exits."""
@@ -293,10 +298,12 @@ class Service:
     def chart(self, sid: int, market_id: str, start: int, end: int) -> list[tuple[int, Decimal]]:
         """Midpoints around a trade."""
         u = self.latest(sid).spec.universe
-        venue = self._venues[u.venue]
+        held = next((p for p in self._store.positions(sid) if p.market_id == market_id), None)
+        where, league = (held.venue, held.league) if held else (u.venue, u.league)
+        venue = self._venues[where]
         end = min(end + CHART_BEFORE, self._clock())
         start = max(start - CHART_BEFORE, end - CHART_MAX)
-        bars = venue.history(venue.quote(u.league, market_id).market, start, end)
+        bars = venue.history(venue.quote(league, market_id).market, start, end)
         return [(b.ts, (b.bid + b.ask) / 2) for b in bars if b.bid is not None and b.ask is not None]
 
     def close(self) -> None:

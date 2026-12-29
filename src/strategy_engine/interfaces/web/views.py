@@ -307,7 +307,7 @@ def overview(
             HoldingView(
                 strategy_id=s.strategy.id,
                 strategy=s.spec.name,
-                venue=s.spec.universe.venue,
+                venue=p.venue,
                 position=_position(s, p, exits(p)),
             )
             for s, p in held

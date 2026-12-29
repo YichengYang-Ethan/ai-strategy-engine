@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import uuid
 from decimal import Decimal
 from pathlib import Path
 
@@ -43,10 +44,14 @@ class CachedHistory:
         if file.exists():
             return [_load(row) for row in json.loads(file.read_text())]
         bars = self._inner.history(market, start, end)
+        if not bars:
+            return bars  # more likely a gap at the source than a market nobody quoted
         self._folder.mkdir(parents=True, exist_ok=True)
-        part = file.with_suffix(".part")
+        # Written under a name nobody else uses, then renamed. A crash leaves no half file under the real name, and two
+        # requests for the same game don't trip over each other.
+        part = self._folder / f"{uuid.uuid4().hex}.part"
         part.write_text(json.dumps([_dump(b) for b in bars]))
-        part.replace(file)  # a crash can't leave half a file under the real name
+        part.replace(file)
         return bars
 
 

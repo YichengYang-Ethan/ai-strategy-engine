@@ -21,6 +21,7 @@ Imports only point down. Adapters and application can't import each other. `make
 | What would an order fill at? | `domain/fills.py`, `domain/fees.py` |
 | Where does an order go? | `application/desk.py`. `PaperDesk` records the fill, `ExchangeDesk` sends it |
 | What exactly is sent to Kalshi? | `adapters/kalshi_orders.py`, and nowhere else |
+| How much does a strategy have at stake? | `application/exposure.py` |
 | How much may an account spend? | `Permit` in `domain/account.py` |
 | What does the app need from a venue? | `MarketData` in `ports.py` |
 | How is a Polymarket field read? | `adapters/polymarket.py`, and nowhere else |
@@ -35,7 +36,7 @@ Imports only point down. Adapters and application can't import each other. `make
 3. The spec is saved as a draft version. Nothing runs yet.
 4. The page asks for a preview and a test right away. Both run the draft through `Engine` with a throwaway store. `Service.improve` changes a limit the user never gave if it kept the rule from trading, saves that as a new draft, and tests again, at most twice.
 5. The user presses Activate, or types `/activate`. The model has no way to trigger it.
-6. The worker reads active strategies from SQLite. Every 5 seconds it takes one snapshot per venue and league and gives each quote to `Engine.step`.
+6. The worker reads active strategies from SQLite. Each venue has its own loop. Every 5 seconds it takes one snapshot per league and gives each quote to `Engine.step`, held markets first.
 
 `Engine.step` does the same thing in steps 4 and 6. Only the source of quotes and books differs.
 
@@ -48,9 +49,11 @@ The engine works out a fill from the order book and hands it to a desk. On paper
 - An order is sent once. If the answer is unclear it is looked up, and nothing else happens in that market until it is known.
 - A missing price, volume, score or start time means "don't act". It is never read as zero.
 - An order and its position are written in one transaction, and one strategy can hold a market once at a time.
-- The worker keeps nothing it can't rebuild, so killing it at any moment is safe.
+- Killing the worker at any moment loses no order and no position. It does lose the recent prices, so a momentum rule waits until its window has filled again.
+- An account has one worker at a time ([0011](decisions/0011-running-unattended.md)).
+- A position keeps the venue and league it was opened in.
 - A position keeps the exits of the version it was opened under.
 - Activating names the version on screen, and fails if a newer draft exists.
-- One venue failing doesn't stop exits on the other.
+- One venue failing, or one market that can't be read, doesn't stop the other exits.
 
 Each has a test. Where the numbers come from is in [basis.md](basis.md).

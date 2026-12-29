@@ -14,3 +14,4 @@ web/dist/
 *.tsbuildinfo
 *.pem
 permit.json
+.coverage

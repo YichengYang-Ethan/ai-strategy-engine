@@ -45,6 +45,7 @@ from strategy_engine.ports import SourceUnavailable
 
 PORT = 8399
 ROOT = Path(__file__).parents[1]
+KALSHI, SCORES = Kalshi(), Espn()  # shared, because the rate limit is per client
 PROMPTS = {
     "price": "Buy $100 of the Lakers winning if their probability drops below 35%. "
     "Take profit at 60% and cut losses at 20%.",
@@ -199,7 +200,7 @@ def momentum(r: Report, c: Chat) -> None:
     ok = ok and (s.position_usd, s.exit.take_profit_points, s.universe.team) == (50, 0.05, None)
     r.check("2 Momentum", "Strategy says what the user said", ok, f"{e.model_dump()}, ${s.position_usd:g}, exit at +{s.exit.take_profit_points}")  # fmt: skip
     tested(r, "2 Momentum", c)
-    data = load(Kalshi(), Espn(), s, 10)
+    data = load(KALSHI, SCORES, s, 10)
     trades = replay(s, data)[0].positions(1)
     good = [t for t in trades if t.exit_reason and "take profit" in t.exit_reason]
     r.check("2 Momentum", "Worker trades it on replayed real games", good, f"{len(trades)} trades. First: {trades[0].entry_reason}, then {trades[0].exit_reason}" if trades else "none")  # fmt: skip
@@ -236,7 +237,7 @@ def recurring(r: Report, c: Chat) -> None:
     )
     r.check("4 Recurring", "Strategy says what the user said", ok, f"{levels(s)}, daily at {s.schedule and s.schedule.time} New York, ${s.position_usd:g}, ${s.risk.max_daily_exposure_usd:g} a day")  # fmt: skip
     tested(r, "4 Recurring", c)
-    data = load(Kalshi(), Espn(), s, 16)
+    data = load(KALSHI, SCORES, s, 16)
     days = by_day(replay(s, data)[0].positions(1))
     r.check("4 Recurring", "Worker scans each morning on replayed real games", days and all(t == "09:0" for t, _ in days.values()) and all(x <= 100 for _, x in days.values()), f"bought at 09:0x New York, per day: {({d: round(x, 2) for d, (_, x) in days.items()})}")  # fmt: skip
     small = s.model_copy(update={"risk": s.risk.model_copy(update={"max_daily_exposure_usd": 40})})
@@ -327,7 +328,7 @@ def self_repair(r: Report, c: Chat) -> None:
     """The same rule twice. Once the spread limit is our default, once the user asked for it."""
     wide = WideKalshi()
     svc = Service(
-        SqliteStore(), {wide.venue: wide}, Espn(), CodexCli(), lambda: int(time.time()), SqliteStore
+        SqliteStore(), {wide.venue: wide}, SCORES, CodexCli(), lambda: int(time.time()), SqliteStore
     )
     spec = halftime_spec()
     for ours, said in (
@@ -340,7 +341,7 @@ def self_repair(r: Report, c: Chat) -> None:
         if ours:
             same = now.spec.entry == spec.entry and now.spec.exit == spec.exit and now.spec.position_usd == 25
             fixed = len(rounds) > 1 and rounds[-1].result.trades and same
-            r.check("Testing", "Finds that a draft can't trade, fixes the limit, tests again (spreads widened on purpose)", bool(blocked) and fixed, f"blocked by {blocked}. Limit {spec.risk.max_spread} to {now.spec.risk.max_spread}, then {len(rounds[-1].result.trades)} trade. {rounds[0].explanation}")  # fmt: skip
+            r.check("Testing", "Finds that a draft can't trade, fixes the limit, tests again (spreads widened on purpose)", bool(blocked) and fixed, f"blocked by {blocked}. Limit {spec.risk.max_spread} to {now.spec.risk.max_spread}, then {len(rounds[-1].result.trades)} trade. " + " ".join(x.explanation for x in rounds if x.explanation))  # fmt: skip
             r.check(
                 "Testing",
                 "The fix is a draft that waits for approval",
@@ -416,14 +417,13 @@ class RecordedScores:
 
 
 def through_worker(spec: StrategySpec, games: int) -> list[Position]:
-    data = load(Kalshi(), Espn(), spec, games)
+    data = load(KALSHI, SCORES, spec, games)
     return list(replay(spec, data)[0].positions(1))
 
 
 def replay(spec: StrategySpec, data: list[Replay]) -> tuple[SqliteStore, int]:
     """The live worker on recorded games: same snapshots, same engine, same store. Only the clock is faster."""
-    scores = Espn()
-    starts = {d.final.market.event_id: scores.history(d.final.market, False) for d in data}
+    starts = {d.final.market.event_id: SCORES.history(d.final.market, False) for d in data}
     early = 6 * 3600 if spec.schedule else 1800  # a morning scan needs the morning
     begin = min(g.start for g in starts.values() if g) - early
     venue, store = RecordedVenue(data), SqliteStore()

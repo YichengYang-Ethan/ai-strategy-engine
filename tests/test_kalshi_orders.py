@@ -10,11 +10,24 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ed25519, padding, rsa
 
 from strategy_engine.adapters.kalshi_orders import DEMO, KalshiOrders, KeyProblem
+from strategy_engine.domain.market import League, Venue
 from strategy_engine.domain.records import Ticket
 from strategy_engine.ports import OrderNotSeen, OrderRejected, OutcomeUnknown, SourceUnavailable
 
-BUY = Ticket("abc", 1, 1, "KXNBAGAME-27JAN01BOSUTA-UTA", "buy", 10, D("0.34"), 1_798_600_000, "why")
-SELL = Ticket("def", 1, 1, BUY.market_id, "sell", 10, D("0.38"), 1_798_600_000, "why")
+BUY = Ticket(
+    "abc",
+    1,
+    1,
+    Venue.KALSHI,
+    League.NBA,
+    "KXNBAGAME-27JAN01BOSUTA-UTA",
+    "buy",
+    10,
+    D("0.34"),
+    1_798_600_000,
+    "why",
+)
+SELL = Ticket("def", 1, 1, BUY.venue, BUY.league, BUY.market_id, "sell", 10, D("0.38"), 1_798_600_000, "why")
 ED = ed25519.Ed25519PrivateKey.generate()
 
 

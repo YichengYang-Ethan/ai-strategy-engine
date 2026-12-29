@@ -9,7 +9,7 @@ from pathlib import Path
 
 from ..domain.calendar import trading_day
 from ..domain.fills import Fill
-from ..domain.market import Quote
+from ..domain.market import League, Quote, Venue
 from ..domain.records import Event, Heartbeat, Mark, Position, Strategy, StrategyStatus, Ticket, Version
 from ..domain.strategy import StrategySpec
 
@@ -47,6 +47,22 @@ MIGRATIONS = [
       side TEXT NOT NULL, qty INTEGER NOT NULL, limit_price TEXT NOT NULL, ts INTEGER NOT NULL, why TEXT NOT NULL,
       UNIQUE(strategy_id, market_id));
     CREATE TABLE heartbeat(id INTEGER PRIMARY KEY CHECK(id=1), ts INTEGER NOT NULL, markets INTEGER NOT NULL)
+    """,
+    """
+    ALTER TABLE positions ADD COLUMN venue TEXT NOT NULL DEFAULT '';
+    ALTER TABLE positions ADD COLUMN league TEXT NOT NULL DEFAULT '';
+    ALTER TABLE tickets ADD COLUMN venue TEXT NOT NULL DEFAULT '';
+    ALTER TABLE tickets ADD COLUMN league TEXT NOT NULL DEFAULT '';
+    UPDATE positions SET venue=(SELECT json_extract(spec, '$.universe.venue') FROM versions v
+      WHERE v.strategy_id=positions.strategy_id AND v.number=positions.version);
+    UPDATE positions SET league=(SELECT json_extract(spec, '$.universe.league') FROM versions v
+      WHERE v.strategy_id=positions.strategy_id AND v.number=positions.version);
+    UPDATE tickets SET venue=(SELECT json_extract(spec, '$.universe.venue') FROM versions v
+      WHERE v.strategy_id=tickets.strategy_id AND v.number=tickets.version);
+    UPDATE tickets SET league=(SELECT json_extract(spec, '$.universe.league') FROM versions v
+      WHERE v.strategy_id=tickets.strategy_id AND v.number=tickets.version);
+    DROP TABLE heartbeat;
+    CREATE TABLE heartbeat(venue TEXT PRIMARY KEY, ts INTEGER NOT NULL, markets INTEGER NOT NULL)
     """,
 ]
 
@@ -145,9 +161,9 @@ class SqliteStore:
         try:
             with self._db:
                 cur = self._db.execute(
-                    "INSERT INTO positions(strategy_id, version, market_id, event_id, qty, bought, cost,"
-                    " entry_price, opened_at, entry_reason) VALUES(?,?,?,?,?,?,?,?,?,?)",
-                    (sid, version, m.id, m.event_id, *held, str(fill.avg), now, why),
+                    "INSERT INTO positions(strategy_id, version, venue, league, market_id, event_id, qty,"
+                    " bought, cost, entry_price, opened_at, entry_reason) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
+                    (sid, version, m.venue, m.league, m.id, m.event_id, *held, str(fill.avg), now, why),
                 )
                 self._order(f"{sid}:{m.id}:entry:{nth}", int(cur.lastrowid or 0), "buy", fill, now, why)
                 text = f"{fill.qty} {m.id} at {fill.avg:.4f}, fee ${fill.fee}. {why}"
@@ -175,10 +191,16 @@ class SqliteStore:
             self._db.execute("DELETE FROM tickets WHERE id=?", (ticket,))
 
     # orders on their way to an exchange
-    def add_ticket(self, t: Ticket) -> None:
+    def add_ticket(self, t: Ticket) -> bool:
         row = (t.id, t.strategy_id, t.version, t.market_id, t.side, t.qty, str(t.limit), t.ts, t.why)
+        held = "SELECT 1 FROM positions WHERE strategy_id=? AND market_id=? AND closed_at IS NULL"
+        sql = (
+            "INSERT OR IGNORE INTO tickets(id, strategy_id, version, market_id, side, qty, limit_price, ts, why,"
+            f" venue, league) SELECT ?,?,?,?,?,?,?,?,?,?,? WHERE ?='sell' OR NOT EXISTS({held})"
+        )
         with self._db:
-            self._db.execute("INSERT INTO tickets VALUES(?,?,?,?,?,?,?,?,?)", row)
+            cur = self._db.execute(sql, (*row, t.venue, t.league, t.side, t.strategy_id, t.market_id))
+        return cur.rowcount == 1
 
     def open_ticket(self, sid: int, market_id: str) -> Ticket | None:
         return next(
@@ -193,13 +215,14 @@ class SqliteStore:
         with self._db:
             self._db.execute("DELETE FROM tickets WHERE id=?", (tid,))
 
-    def beat(self, beat: Heartbeat) -> None:
+    def beat(self, venue: Venue, beat: Heartbeat) -> None:
         with self._db:
-            self._db.execute("INSERT OR REPLACE INTO heartbeat VALUES(1,?,?)", (beat.ts, beat.markets))
+            row = (venue, beat.ts, beat.markets)
+            self._db.execute("INSERT OR REPLACE INTO heartbeat VALUES(?,?,?)", row)
 
-    def heartbeat(self) -> Heartbeat | None:
-        r = self._db.execute("SELECT ts, markets FROM heartbeat").fetchone()
-        return Heartbeat(r["ts"], r["markets"]) if r else None
+    def heartbeats(self) -> Mapping[Venue, Heartbeat]:
+        rows = self._db.execute("SELECT * FROM heartbeat")
+        return {Venue(r["venue"]): Heartbeat(r["ts"], r["markets"]) for r in rows}
 
     def _order(self, oid: str, pid: int, side: str, fill: Fill, now: int, why: str) -> None:
         row = (oid, pid, side, fill.qty, str(fill.notional), str(fill.fee), now, why)
@@ -260,6 +283,8 @@ def _ticket(r: sqlite3.Row) -> Ticket:
         id=r["id"],
         strategy_id=r["strategy_id"],
         version=r["version"],
+        venue=Venue(r["venue"]),
+        league=League(r["league"]),
         market_id=r["market_id"],
         side=r["side"],
         qty=r["qty"],
@@ -274,6 +299,8 @@ def _position(r: sqlite3.Row) -> Position:
         id=r["id"],
         strategy_id=r["strategy_id"],
         version=r["version"],
+        venue=Venue(r["venue"]),
+        league=League(r["league"]),
         market_id=r["market_id"],
         event_id=r["event_id"],
         qty=r["qty"],

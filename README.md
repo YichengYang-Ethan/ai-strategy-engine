@@ -22,7 +22,7 @@ uv run se web
 
 Open http://127.0.0.1:8321 and type an idea. The agent asks about anything unclear, writes the strategy, finds the markets it applies to, and tests it on finished games. If a limit that you never asked for kept it from trading, it changes that limit and tests again. Nothing runs until you press Activate.
 
-A background worker then checks the strategy every 5 seconds. It keeps running after the page and the server are closed. `uv run se status` shows every strategy, and `uv run se worker stop` stops the worker.
+A background worker then checks the strategy every 5 seconds. It keeps running after the page and the server are closed. `uv run se status` shows every strategy, and `uv run se worker stop` stops the worker. It runs on this computer, so it pauses while the computer sleeps and has to be started again after a reboot.
 
 The same chat works in a terminal with `uv run se chat`.
 

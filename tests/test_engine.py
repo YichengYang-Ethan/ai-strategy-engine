@@ -4,6 +4,7 @@ import pytest
 from support import NO_EXITS, T0, Rig, daily, deep, halftime, make, momentum, nfl, ny, q
 
 from strategy_engine.adapters.sqlite_store import SqliteStore
+from strategy_engine.application.desk import Block
 from strategy_engine.application.engine import Engine
 from strategy_engine.domain.game import Game, GameState
 from strategy_engine.domain.market import Book
@@ -184,3 +185,45 @@ def test_failed_order_book_does_not_use_up_the_scan():
     with pytest.raises(ConnectionError):
         rig.feed(nfl(ny(29, 9)))
     assert len(rig.feed(nfl(ny(29, 9, 1)))) == 1
+
+
+def test_a_take_profit_never_sells_below_its_target():
+    thin = Book([(D("0.60"), D(1)), (D("0.05"), D(100_000))], [(D("0.62"), D(100_000))])
+    rig = Rig(make(), book=lambda x: thin if x.bid == D("0.60") else deep(x))
+    rig.feed(q(0.33, 0.34))
+    [p] = rig.feed(q(0.60, 0.62, 5))
+    assert p.is_open and p.bought - p.qty == 1
+    assert p.proceeds < D("0.60") and p.proceeds > D("0.55")
+
+
+def test_a_stop_takes_any_bid_because_it_has_to_get_out():
+    thin = Book([(D("0.20"), D(1)), (D("0.05"), D(100_000))], [(D("0.22"), D(100_000))])
+    rig = Rig(make(), book=lambda x: thin if x.bid == D("0.20") else deep(x))
+    rig.feed(q(0.33, 0.34))
+    [p] = rig.feed(q(0.20, 0.22, 5))
+    assert not p.is_open
+
+
+def test_after_a_restart_a_held_market_without_a_bid_stops_new_entries():
+    spec = make(
+        universe=dict(team=None), exit=NO_EXITS, risk=dict(max_open_positions=5, max_daily_loss_usd=50)
+    )
+    rig = Rig(spec)
+    rig.feed(q(0.33, 0.34))
+    again = Engine(rig.store, deep)  # a new process remembers no prices
+    other = q(0.33, 0.34, 10, market_id="H-NYK")
+    for x in (q(None, None, 5), other):
+        again.observe(x)
+        again.step(rig.sid, 1, spec, x, True)
+    assert len(rig.store.positions(rig.sid)) == 1
+    assert {b for _, _, b in again.blocked} == {Block.LOSS_UNKNOWN}
+    assert rig.status == "active"  # not known to be a loss, so not paused
+
+
+def test_a_scan_whose_order_failed_tries_again_in_its_window():
+    empty = Book([(D("0.24"), D(10))], [])
+    rig = Rig(daily(), book=lambda x: empty if x.ts == ny(29, 9) else deep(x))
+    rig.feed(nfl(ny(29, 9)))
+    assert not rig.store.positions(rig.sid)
+    assert len(rig.feed(nfl(ny(29, 9, 1)))) == 1
+    assert len(rig.feed(nfl(ny(29, 9, 2)))) == 1

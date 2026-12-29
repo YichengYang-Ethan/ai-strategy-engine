@@ -7,6 +7,7 @@ from decimal import Decimal
 from enum import StrEnum
 from typing import Literal
 
+from .market import League, Venue
 from .strategy import StrategySpec
 
 D = Decimal
@@ -42,6 +43,8 @@ class Position:
     id: int
     strategy_id: int
     version: int
+    venue: Venue
+    league: League
     market_id: str
     event_id: str
     qty: int  # still held
@@ -71,6 +74,8 @@ class Ticket:
     id: str
     strategy_id: int
     version: int
+    venue: Venue
+    league: League
     market_id: str
     side: Literal["buy", "sell"]
     qty: int
@@ -81,7 +86,7 @@ class Ticket:
 
 @dataclass(frozen=True, slots=True)
 class Heartbeat:
-    """When the worker last finished a pass, and how many markets it checked."""
+    """When the worker last finished a pass, and how many markets it checked. One per venue is stored."""
 
     ts: int
     markets: int

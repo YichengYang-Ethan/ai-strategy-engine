@@ -37,10 +37,18 @@ class Snapshots:
     def take(
         self, league: League, specs: Sequence[StrategySpec], also: Iterable[str], now: int
     ) -> list[Quote]:
-        """Every open market, plus `also`: held markets that may have left the open list to settle."""
+        """Every open market, plus `also`: held markets that may have left the open list to settle.
+
+        A held market that can't be read is left out, so the others still get their exits.
+        """
         quotes = self._venue.open_quotes(league)
         listed = {q.market.id for q in quotes}
-        quotes += [self._venue.quote(league, m) for m in dict.fromkeys(also) if m not in listed]
+        for m in dict.fromkeys(also):
+            if m not in listed:
+                try:
+                    quotes.append(self._venue.quote(league, m))
+                except Exception as e:
+                    log.warning("no quote for held market %s: %r", m, e)
         quotes = [replace(q, ts=now) for q in quotes]
         if not any(s.needs_game for s in specs):
             return quotes

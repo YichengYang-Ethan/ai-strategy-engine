@@ -9,9 +9,16 @@ from datetime import datetime
 from ..application.backtest import Result
 from ..application.drafting import Reply
 from ..application.service import AccountStatus, Activation, Preview, Round, Status
+from ..domain.account import AccountKind
 from ..domain.records import Event
 from ..domain.rules import words
 from ..domain.strategy import Condition, HalftimeScore, PregamePrice, PriceChange, PriceLevel, StrategySpec
+
+WHERE = {
+    AccountKind.PAPER: "in simulation",
+    AccountKind.DEMO: "on Kalshi's demo exchange",
+    AccountKind.LIVE: "with REAL MONEY",
+}
 
 
 def condition(c: Condition) -> str:
@@ -80,8 +87,7 @@ def reply(r: Reply) -> str:
     if r.spec and r.action == "draft":
         out += ["", strategy(r.spec), *(f"  Assumed  {a}" for a in r.assumptions), ""]
         out.append(
-            "This is a draft. /preview shows what it would buy now, /backtest tests it, "
-            "/activate starts it in simulation."
+            "This is a draft. /preview shows what it would buy now, /backtest tests it, /activate starts it."
         )
     return "\n".join(out)
 
@@ -134,7 +140,7 @@ def improvement(rounds: Sequence[Round]) -> str:
 
 
 def activation(a: Activation) -> str:
-    return f"Strategy {a.strategy_id} version {a.version} is active in simulation, watching {a.markets} market(s)."
+    return f"Strategy {a.strategy_id} version {a.version} is active {WHERE[a.account]}, watching {a.markets} market(s)."
 
 
 def status(s: Status) -> str:

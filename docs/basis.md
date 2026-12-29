@@ -58,6 +58,10 @@ Every numeric constant in the code has a row here, and a test checks that. The k
 | Constant | Value | Kind | Basis |
 |---|---|---|---|
 | `desk.READ_LAG` | 10 s | Measured | Kalshi's order reads run behind its writes. A new order can briefly be missing or show too few fills |
+| `worker.ABSENT` | 5 min | Choice | Long enough that a slow pass is not reported, short enough to notice a closed laptop |
+| `bootstrap.WORKER_TIMEOUT` | 5 s | Choice | One pass. The next one starts anyway, and a held position should not wait for a dead server |
+| `bootstrap.WORKER_TRIES` | 3 | Choice | Enough for one rate limit answer. Eight tries took up to 111 s |
+| `daemon.PATIENCE` | 30 s | Choice | Covers the slowest pass above, so a stopped worker is gone before a new one starts |
 | `desk.RETRY` | 60 s | Choice | A refusal such as a region rule does not pass in seconds. A dropped connection may |
 | `desk.GIVE_UP` | 2 min | Choice | Far longer than the lag above. A ticket the exchange still does not list was never received |
 | `kalshi_orders.LOOK_BACK` | 60 s | Choice | Kalshi refuses a signature more than 30 s off its clock, so 60 s covers both directions |

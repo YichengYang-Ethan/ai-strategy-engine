@@ -52,3 +52,10 @@ def test_threads_share_one_request():
     with ThreadPoolExecutor(4) as pool:
         got = list(pool.map(lambda _: s.game(GAME), range(4)))
     assert all(got) and len(calls) == 1
+
+
+def test_a_test_asks_again_even_if_the_live_feed_just_failed():
+    answers = [httpx.Response(500), httpx.Response(200, json={"events": [event("GS", "NO")]})]
+    s = espn(lambda _: answers.pop(0))
+    assert s.game(GAME) is None
+    assert s.history(GAME, halftime=False) is not None

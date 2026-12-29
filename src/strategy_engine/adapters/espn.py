@@ -55,14 +55,16 @@ def _state(event: Raw) -> GameState:
 
 class Espn:
     def __init__(self, http: JsonClient | None = None):
-        # Short timeout and no retries here: the worker comes back in a few seconds anyway.
-        self._http = http or JsonClient(BASE, per_second=5, timeout=4, attempts=1)
+        # A live score is asked for again in a few seconds, so don't wait for it. A test asks once about a finished
+        # game, and one slow answer must not lose the whole test.
+        self._live = http or JsonClient(BASE, per_second=5, timeout=4, attempts=1)
+        self._past = http or JsonClient(BASE, per_second=5, attempts=4)
         self._lock = threading.Lock()
         self._days: dict[tuple[League, str], tuple[float, list[Raw] | None]] = {}
 
     def game(self, market: Market) -> Game | None:
         try:
-            event = self._find(market)
+            event = self._find(market, live=True)
             if event is None:
                 log.warning("no score feed match for %s", market.event_id)
                 return None
@@ -74,13 +76,13 @@ class Espn:
             return None
 
     def history(self, market: Market, halftime: bool) -> GameHistory | None:
-        event = self._find(market)
+        event = self._find(market, live=False)
         if event is None:
             return None
         start = _ts(event["date"])
         if not halftime:
             return GameHistory(start)
-        d = self._http.get(f"/{PATH[market.league]}/summary", {"event": event["id"]})
+        d = self._past.get(f"/{PATH[market.league]}/summary", {"event": event["id"]})
         plays = d.get("plays") or [p for dr in d.get("drives", {}).get("previous", []) for p in dr["plays"]]
         timed = [(p["period"]["number"], _ts(p["wallclock"])) for p in plays if p.get("wallclock")]
         first = [t for period, t in timed if period <= 2]
@@ -93,24 +95,26 @@ class Espn:
         }
         return GameHistory(start, max(first), min(second), scores)
 
-    def _find(self, market: Market) -> Raw | None:
+    def _find(self, market: Market, live: bool) -> Raw | None:
         """Match on day and teams. A rescheduled game can move by a day."""
         for shift in (0, 1, -1):
-            for event in self._day(market.league, f"{market.game_day + timedelta(days=shift):%Y%m%d}"):
+            for event in self._day(market.league, f"{market.game_day + timedelta(days=shift):%Y%m%d}", live):
                 if set(_sides(market.league, event)) == market.teams:
                     return event
         return None
 
-    def _day(self, league: League, day: str) -> list[Raw]:
+    def _day(self, league: League, day: str, live: bool) -> list[Raw]:
         with self._lock:  # one request per day of games, however many threads ask
             now = time.time()
             expires, events = self._days.get((league, day), (0.0, None))
-            if now < expires:
-                if events is None:
-                    raise SourceUnavailable("score feed failed a moment ago")
+            if now < expires and events is not None:
                 return events
+            if now < expires and live:
+                raise SourceUnavailable("score feed failed a moment ago")
             try:
-                answer = self._http.get(f"/{PATH[league]}/scoreboard", {"dates": day})
+                answer = (self._live if live else self._past).get(
+                    f"/{PATH[league]}/scoreboard", {"dates": day}
+                )
             except SourceUnavailable:
                 self._days[league, day] = (now + KEEP_FAILED, None)
                 raise

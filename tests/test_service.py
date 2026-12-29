@@ -112,3 +112,12 @@ def test_the_model_sees_real_results_when_asked_about_them():
     svc.chat([("user", "how is it doing?")], sid)
     asked = svc._model.prompts[0]
     assert '"total_pnl": "+5.00"' in asked and "ask 0.34 below 0.35" in asked
+
+
+def test_repair_knows_everything_the_user_said_before_the_draft():
+    svc = service(FakeVenue(q(0.33, 0.34)), reply())
+    _, sid = svc.chat(
+        [("user", "never if the spread is over 5 cents"), ("agent", "which games?"), ("user", "every game")],
+        None,
+    )
+    assert svc.latest(sid).request == "never if the spread is over 5 cents\nevery game"

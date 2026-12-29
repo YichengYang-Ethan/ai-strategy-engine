@@ -28,6 +28,7 @@ from ..ports import (
     SourceUnavailable,
     StrategyStore,
 )
+from .exposure import Exposure
 
 log = logging.getLogger(__name__)
 READ_LAG = 10  # seconds before an order's state on the exchange is believed
@@ -45,6 +46,7 @@ class Block(StrEnum):
     DAILY_EXPOSURE = "daily exposure reached"
     NO_FILL = "no fill within the price limit"
     REFUSED = "the exchange refused the order"
+    LOSS_UNKNOWN = "a held market has no price, so today's loss is not known"
     LOCKED = "the account is locked"
     ACCOUNT_LIMIT = "over the account's spending limit"
 
@@ -91,6 +93,7 @@ class ExchangeDesk:
 
     def __init__(self, store: StrategyStore, account: Account, clock: Clock):
         self._store, self._account, self._clock = store, account, clock
+        self._exposure = Exposure(store)
         self._told: set[tuple[int, str, str]] = set()
         self._refused: dict[tuple[int, str], int] = {}  # when, by strategy and market
 
@@ -121,7 +124,8 @@ class ExchangeDesk:
         # The book can move before the order lands, so count every contract at the worst price allowed.
         limit = plan.worst or plan.avg
         qty = min(plan.qty, int((min(budget, permit.per_order) - plan.fee) / limit))
-        if qty < q.market.min_order or self._spent_today() + qty * limit + plan.fee > permit.per_day:
+        spent = self._exposure.spent_by_all(trading_day(self._clock()))
+        if qty < q.market.min_order or spent + qty * limit + plan.fee > permit.per_day:
             return Block.ACCOUNT_LIMIT
         plan = Fill(qty, qty * limit, plan.fee, limit)
         return self._send("buy", sid, version, q, plan, why)
@@ -131,21 +135,16 @@ class ExchangeDesk:
         if self._account.exchange is not None:
             self._send("sell", pos.strategy_id, pos.version, q, plan, why)
 
-    def _spent_today(self) -> Decimal:
-        day = trading_day(self._clock())
-        spent = sum((self._store.spent_on(s.id, day) for s in self._store.strategies()), Decimal(0))
-        return spent + sum(
-            (t.qty * t.limit for t in self._store.open_tickets() if t.side == "buy"), Decimal(0)
-        )
-
     def _send(
         self, side: Literal["buy", "sell"], sid: int, version: int, q: Quote, plan: Fill, why: str
     ) -> Block | None:
         """A reason when the exchange clearly did nothing."""
         assert self._account.exchange is not None
         limit = plan.worst or plan.avg
-        t = Ticket(uuid.uuid4().hex, sid, version, q.market.id, side, plan.qty, limit, self._clock(), why)
-        self._store.add_ticket(t)
+        m, now = q.market, self._clock()
+        t = Ticket(uuid.uuid4().hex, sid, version, m.venue, m.league, m.id, side, plan.qty, limit, now, why)
+        if not self._store.add_ticket(t):
+            return Block.ALREADY_TRADED  # another process got here first
         try:
             return None if self._finish(t, q, self._account.exchange.send(t)) else Block.NO_FILL
         except OrderRejected as e:

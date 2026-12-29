@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from dataclasses import dataclass
 from decimal import Decimal
 
 from .calendar import scan_is_due
@@ -23,6 +24,12 @@ from .strategy import (
 
 D = Decimal
 Move = Callable[[Quote, int], Decimal | None]  # midpoint change over this many seconds
+
+
+@dataclass(frozen=True, slots=True)
+class ExitSignal:
+    why: str
+    floor: Decimal | None = None  # sell no lower than this. None means get out at any bid
 
 
 def dec(x: float) -> Decimal:
@@ -113,14 +120,17 @@ def exit_prices(ex: Exit, pos: Position) -> tuple[Decimal | None, Decimal | None
     return min(profits, default=None), dec(ex.stop_loss_price) if ex.stop_loss_price else None
 
 
-def exit_reason(ex: Exit, pos: Position, q: Quote) -> str | None:
+def exit_signal(ex: Exit, pos: Position, q: Quote) -> ExitSignal | None:
+    """A stop or a time limit has to get out, so it takes any bid. A take profit waits for its price."""
     if q.bid is not None:
         if ex.stop_loss_price and q.bid <= dec(ex.stop_loss_price):
-            return f"stop: bid {q.bid:.2f} at or below {ex.stop_loss_price:.2f}"
+            return ExitSignal(f"stop: bid {q.bid:.2f} at or below {ex.stop_loss_price:.2f}")
+        target, _ = exit_prices(ex, pos)
         if ex.take_profit_price and q.bid >= dec(ex.take_profit_price):
-            return f"take profit: bid {q.bid:.2f} at or above {ex.take_profit_price:.2f}"
+            return ExitSignal(f"take profit: bid {q.bid:.2f} at or above {ex.take_profit_price:.2f}", target)
         if ex.take_profit_points and q.bid >= pos.entry_price + dec(ex.take_profit_points):
-            return f"take profit: bid {q.bid:.2f} is {ex.take_profit_points * 100:g} points over entry"
+            text = f"take profit: bid {q.bid:.2f} is {ex.take_profit_points * 100:g} points over entry"
+            return ExitSignal(text, target)
     if ex.max_hold_minutes and q.ts - pos.opened_at >= ex.max_hold_minutes * 60:
-        return f"held {ex.max_hold_minutes} min"
+        return ExitSignal(f"held {ex.max_hold_minutes} min")
     return None

@@ -221,3 +221,25 @@ def test_a_position_the_exchange_does_not_have_is_reported():
     assert svc.account().missing == ["G-LAL"]
     exchange.held = {"G-LAL": D(150)}  # the user holds some of their own
     assert svc.account().missing == []
+
+
+def test_orders_without_an_answer_count_toward_the_strategys_limits():
+    rig = LiveRig(make(universe=dict(team=None), risk=dict(max_open_positions=1, max_daily_exposure_usd=100)))
+    rig.exchange.answer = OutcomeUnknown("timeout")
+    rig.feed(*[q(0.33, 0.34, market_id=m) for m in ("G-LAL", "H-NYK", "I-DEN")])
+    assert len(rig.exchange.sent) == 1
+    assert {b for _, _, b in rig.engine.blocked} == {Block.OPEN_POSITIONS}
+
+
+def test_a_second_process_can_not_send_a_second_order():
+    """Both engines saw no position. The database lets only one of them have a ticket."""
+    rig = LiveRig()
+    rig.exchange.answer = OutcomeUnknown("timeout")
+    rig.feed(q(0.33, 0.34))
+    plan = Fill(10, D("3.4"), D("0.1"), D("0.34"))
+    assert rig.desk.buy(rig.sid, 1, q(0.33, 0.34), plan, D(100), "x") is Block.ALREADY_TRADED
+    rig.exchange.found = Fill(10, D("3.4"), D("0.1"))
+    rig.feed(q(0.33, 0.34, READ_LAG))
+    assert len(rig.store.positions(rig.sid)) == 1
+    assert rig.desk.buy(rig.sid, 1, q(0.33, 0.34), plan, D(100), "x") is Block.ALREADY_TRADED
+    assert len(rig.exchange.sent) == 1
