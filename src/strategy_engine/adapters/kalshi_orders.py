@@ -72,7 +72,12 @@ class KalshiOrders:
         if r.status_code >= 500 or r.is_redirect:
             raise OutcomeUnknown(f"HTTP {r.status_code}")
         if not r.is_success:
-            raise OrderRejected(_problem(r))
+            problem = _problem(r)
+            if "insufficient resting volume" in problem:
+                return None  # the price moved or the book was too thin, so nothing was bought
+            if "order already exists" in problem:
+                raise OutcomeUnknown(problem)
+            raise OrderRejected(problem)
         try:
             a = r.json()
             n = D(a["fill_count"])
@@ -142,6 +147,6 @@ def _fill(t: Ticket, n: Decimal, notional: Decimal, fee: Decimal) -> Fill:
 
 def _problem(r: httpx.Response) -> str:
     try:
-        return f"HTTP {r.status_code} {r.json()['error']['code']}"
-    except (ValueError, KeyError, TypeError):
+        return f"HTTP {r.status_code} {r.json()['error']['code'].replace('_', ' ')}"
+    except (ValueError, KeyError, TypeError, AttributeError):
         return f"HTTP {r.status_code}"

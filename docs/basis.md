@@ -11,7 +11,7 @@ Every numeric constant in the code has a row here, and a test checks that. The k
 
 | Constant | Value | Kind | Basis |
 |---|---|---|---|
-| `kalshi.TAKER_RATE` | 0.07 | Unconfirmed | Kalshi's API says the fee type is quadratic and gives a multiplier of 1 for both leagues, but not the rate. Third-party guides agree on 0.07 ([one](https://www.oddsshopper.com/articles/prediction-markets/kalshi-fees), [two](https://www.botforkalshi.com/blog/kalshi-fees-explained.md)). The [official PDF](https://kalshi.com/docs/kalshi-fee-schedule.pdf) refused automated reading, so a person should check it |
+| `kalshi.TAKER_RATE` | 0.07 | Measured | Three fills on Kalshi's demo exchange on 2026-12-29 were charged exactly this rate, rounded up to $0.0001. They were in an unemployment market. Kalshi's API gives the NBA and NFL the same fee type with a multiplier of 1, but no game market has been filled yet |
 | `kalshi.FEE_UNIT` | $0.0001 | Doc | [Fee rounding](https://docs.kalshi.com/getting_started/fee_rounding), direct members |
 | `kalshi.MAX_PERIODS` | 5,000 | Doc | Candlesticks: a longer span is rejected with a 400 |
 | `kalshi.PAGE` | 1,000 | Measured | Accepted and paged correctly, 2026-12-29 |
@@ -58,6 +58,7 @@ Every numeric constant in the code has a row here, and a test checks that. The k
 | Constant | Value | Kind | Basis |
 |---|---|---|---|
 | `desk.READ_LAG` | 10 s | Measured | Kalshi's order reads run behind its writes. A new order can briefly be missing or show too few fills |
+| `desk.RETRY` | 60 s | Choice | A refusal such as a region rule does not pass in seconds. A dropped connection may |
 | `desk.GIVE_UP` | 2 min | Choice | Far longer than the lag above. A ticket the exchange still does not list was never received |
 | `kalshi_orders.LOOK_BACK` | 60 s | Choice | Kalshi refuses a signature more than 30 s off its clock, so 60 s covers both directions |
 | Request timeout | 10 s | Choice | After that the outcome counts as unknown and is looked up |

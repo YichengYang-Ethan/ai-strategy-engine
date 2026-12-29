@@ -81,7 +81,7 @@ As of 2026-12-29 all eight steps are built. [docs/acceptance.md](docs/acceptance
 - The backtest covers the most recent settled games only, so a daily scan does not see the other games that were open on the same morning.
 - Live scores come from an undocumented ESPN endpoint and can lag. The halftime rule is only checked against finished games so far.
 - Orders can go to Kalshi only. Polymarket is paper only.
-- No order has been filled on a real exchange yet, demo or live.
+- The order code has been filled on Kalshi's demo exchange, in an unemployment market. No NBA or NFL strategy has been filled there, because Kalshi refused sports orders from where it was tested. Live has never been used.
 - Quotes are polled over REST. A websocket feed is a later step.
 
 ## Open questions for Kosmos

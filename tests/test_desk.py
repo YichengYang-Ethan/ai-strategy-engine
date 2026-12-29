@@ -6,7 +6,7 @@ import pytest
 from support import T0, FakeScores, FakeVenue, Rig, deep, make, q
 
 from strategy_engine.adapters.sqlite_store import SqliteStore
-from strategy_engine.application.desk import GIVE_UP, READ_LAG, Account, Block, ExchangeDesk
+from strategy_engine.application.desk import GIVE_UP, READ_LAG, RETRY, Account, Block, ExchangeDesk
 from strategy_engine.application.engine import Engine
 from strategy_engine.application.service import NotAllowed, Service
 from strategy_engine.application.worker import Worker
@@ -134,6 +134,24 @@ def test_a_refused_order_leaves_no_position_and_is_reported_once():
     assert rig.feed(q(0.33, 0.34), q(0.33, 0.34, 5), q(0.33, 0.34, 10)) == []
     events = [e for e in rig.store.events(rig.sid) if e.kind == "order"]
     assert len(events) == 1 and "insufficient_balance" in events[0].detail
+    assert {b for _, _, b in rig.engine.blocked} == {Block.REFUSED}
+
+
+def test_a_refused_order_is_tried_again_after_a_minute_not_every_five_seconds():
+    rig = LiveRig()
+    rig.exchange.answer = OrderRejected("HTTP 403 not allowed here")
+    rig.feed(*[q(0.33, 0.34, t) for t in range(0, RETRY, 5)])
+    assert len(rig.exchange.sent) == 1
+    rig.exchange.answer = None
+    assert len(rig.feed(q(0.33, 0.34, RETRY))) == 1
+
+
+def test_a_buy_that_found_too_little_is_not_a_refusal():
+    rig = LiveRig()
+    rig.exchange.answer = lambda t: None
+    rig.feed(q(0.33, 0.34), q(0.33, 0.34, 5))
+    assert len(rig.exchange.sent) == 2
+    assert {b for _, _, b in rig.engine.blocked} == {Block.NO_FILL}
 
 
 @pytest.mark.parametrize(

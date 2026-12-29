@@ -42,7 +42,7 @@ uv run se --account demo add-key ~/Downloads/your-key-file.txt
 
 The live account stays locked until a person types the limits and confirms them in a terminal. The permission runs out after 12 hours, and `uv run se --account live lock` or the button on the page ends it at once. No route, chat message or model answer can unlock it. The reasoning is in [0010](docs/decisions/0010-accounts-and-orders.md).
 
-Not tried yet: a filled order on Kalshi's demo or live exchange. Both need the owner's key. The order code is tested against an exchange held in memory.
+On 2026-12-29 the order code bought and sold three contracts on the demo exchange. Fills, fees and cash matched the exchange to $0.0001. That was an unemployment market. Kalshi refuses sports orders from some places, Nevada among them, and the strategies here trade sports, so no strategy has been filled on an exchange yet. Live has never been used.
 
 ## The brief, part by part
 

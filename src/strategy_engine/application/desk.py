@@ -31,6 +31,7 @@ from ..ports import (
 
 log = logging.getLogger(__name__)
 READ_LAG = 10  # seconds before an order's state on the exchange is believed
+RETRY = 60  # seconds before buying again in a market where the exchange refused an order
 GIVE_UP = 120  # seconds after which an order the exchange never lists is taken as not received
 
 
@@ -43,6 +44,7 @@ class Block(StrEnum):
     OPEN_POSITIONS = "too many open positions"
     DAILY_EXPOSURE = "daily exposure reached"
     NO_FILL = "no fill within the price limit"
+    REFUSED = "the exchange refused the order"
     LOCKED = "the account is locked"
     ACCOUNT_LIMIT = "over the account's spending limit"
 
@@ -90,6 +92,7 @@ class ExchangeDesk:
     def __init__(self, store: StrategyStore, account: Account, clock: Clock):
         self._store, self._account, self._clock = store, account, clock
         self._told: set[tuple[int, str, str]] = set()
+        self._refused: dict[tuple[int, str], int] = {}  # when, by strategy and market
 
     def waiting(self, sid: int, q: Quote) -> bool:
         t = self._store.open_ticket(sid, q.market.id)
@@ -113,13 +116,15 @@ class ExchangeDesk:
             return Block.LOCKED
         if permit.until is not None and self._clock() >= permit.until:
             return Block.LOCKED
+        if self._clock() < self._refused.get((sid, q.market.id), -RETRY) + RETRY:
+            return Block.REFUSED
         # The book can move before the order lands, so count every contract at the worst price allowed.
         limit = plan.worst or plan.avg
         qty = min(plan.qty, int((min(budget, permit.per_order) - plan.fee) / limit))
         if qty < q.market.min_order or self._spent_today() + qty * limit + plan.fee > permit.per_day:
             return Block.ACCOUNT_LIMIT
         plan = Fill(qty, qty * limit, plan.fee, limit)
-        return None if self._send("buy", sid, version, q, plan, why) else Block.NO_FILL
+        return self._send("buy", sid, version, q, plan, why)
 
     def sell(self, pos: Position, q: Quote, plan: Fill, why: str) -> None:
         """Allowed on a locked account too: it only ever reduces what is held."""
@@ -135,20 +140,21 @@ class ExchangeDesk:
 
     def _send(
         self, side: Literal["buy", "sell"], sid: int, version: int, q: Quote, plan: Fill, why: str
-    ) -> bool:
-        """True unless the exchange clearly did nothing."""
+    ) -> Block | None:
+        """A reason when the exchange clearly did nothing."""
         assert self._account.exchange is not None
         limit = plan.worst or plan.avg
         t = Ticket(uuid.uuid4().hex, sid, version, q.market.id, side, plan.qty, limit, self._clock(), why)
         self._store.add_ticket(t)
         try:
-            return self._finish(t, q, self._account.exchange.send(t))
+            return None if self._finish(t, q, self._account.exchange.send(t)) else Block.NO_FILL
         except OrderRejected as e:
             self._drop(t, str(e))
-            return False
+            self._refused[sid, q.market.id] = t.ts
+            return Block.REFUSED
         except OutcomeUnknown as e:
             self._note(t, f"no clear answer, looking it up: {e}")
-            return True
+            return None
 
     def _finish(self, t: Ticket, q: Quote, fill: Fill | None) -> bool:
         if fill is None:

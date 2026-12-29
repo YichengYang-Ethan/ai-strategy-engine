@@ -23,4 +23,12 @@ A `201` means accepted, not filled. A timeout or a `5xx` means nobody knows, so 
 
 **Cost.** Exchange orders are all or nothing on the way in, so a thin book means no entry where paper would also have filled only in part. Polymarket orders are not built. Only paper works there.
 
-**Not verified.** Nothing has been filled on Kalshi's demo or live exchange, because both need the owner's key. The adapter was written from Kalshi's documents and is tested against an exchange held in memory. Kalshi says that prices and behavior on demo [may differ from the real one](https://docs.kalshi.com/getting_started/demo_env), so a demo run proves the path and says nothing about profit.
+**Checked on the demo exchange, 2026-12-29.** Three contracts of an unemployment market, with mock funds:
+
+- The answer to an order, the later lookup and the change in cash agreed to $0.0001, for buys and sells.
+- Sending the same id again was refused with `order_already_exists`.
+- Selling 10 while holding 1 sold 1.
+- A buy that could not fill completely was refused with `fill_or_kill_insufficient_resting_volume` and cost nothing.
+- A sports order was refused with a `403` that names the place and the categories. The engine first logged this as a thin book and tried again every few seconds. It now shows the exchange's reason and waits a minute.
+
+**Not verified.** No NBA or NFL order has been filled on demo, and nothing has been sent to the live exchange. Kalshi says that prices and behavior on demo [may differ from the real one](https://docs.kalshi.com/getting_started/demo_env), so a demo run proves the path and says nothing about profit.

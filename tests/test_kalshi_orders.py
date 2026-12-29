@@ -90,6 +90,17 @@ def test_a_clear_refusal_is_a_refusal(orders):
         orders.send(BUY)
 
 
+def test_what_the_demo_exchange_answered_on_2026_12_29():
+    def refused(status, code):
+        return answering(status, {"error": {"code": code}})
+
+    assert refused(409, "fill_or_kill_insufficient_resting_volume").send(BUY) is None
+    with pytest.raises(OutcomeUnknown):
+        refused(409, "order_already_exists").send(BUY)
+    with pytest.raises(OrderRejected, match="not currently allowed"):
+        refused(403, "Trading_is_not_currently_allowed_in").send(BUY)
+
+
 def order(t, **kw):
     base = dict(
         client_order_id=t.id,
