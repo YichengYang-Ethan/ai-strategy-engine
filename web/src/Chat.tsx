@@ -15,25 +15,36 @@ export function replyText(r: Reply): string {
   return parts.join('\n\n')
 }
 
-type Props = { id: number | null; name?: string; onReply: (id: number | null, action: string) => void }
+type Props = {
+  id: number | null
+  name?: string
+  text: string
+  onText: (text: string) => void
+  onReply: (id: number | null, action: string) => void
+}
 
-export function Chat({ id, name, onReply }: Props) {
+export function Chat({ id, name, text, onText, onReply }: Props) {
   const [turns, setTurns] = useState<Turn[]>(() => loadChat(id))
-  const [text, setText] = useState('')
   const [waiting, setWaiting] = useState(false)
   const [error, setError] = useState('')
   const end = useRef<HTMLDivElement>(null)
+  const box = useRef<HTMLTextAreaElement>(null)
 
   useEffect(() => {
     // The braces matter: in new browsers this returns a promise, and React would call it as a cleanup.
     void end.current?.scrollIntoView({ block: 'nearest' })
   }, [turns, waiting, error])
 
+  // A team or an example was chosen: carry on typing where it ends.
+  useEffect(() => {
+    if (text && document.activeElement !== box.current) box.current?.focus()
+  }, [text])
+
   async function send(said: string) {
     if (!said.trim() || waiting) return
     const asked: Turn[] = [...turns, { who: 'user', text: said.trim() }]
     setTurns(asked)
-    setText('')
+    onText('')
     setError('')
     setWaiting(true)
     try {
@@ -45,7 +56,7 @@ export function Chat({ id, name, onReply }: Props) {
       onReply(reply.strategy_id, reply.action)
     } catch (e) {
       setTurns(turns)
-      setText(said)
+      onText(said)
       setError((e as Error).message)
     } finally {
       setWaiting(false)
@@ -61,22 +72,18 @@ export function Chat({ id, name, onReply }: Props) {
   }
 
   return (
-    <section className="chat" aria-label="Chat">
+    <section className={`chat ${turns.length ? '' : 'fresh'}`} aria-label="Chat">
       <div className="turns" aria-live="polite">
         {turns.length === 0 && (
           <div className="empty">
-            <h1>{name ?? 'What do you want to trade?'}</h1>
-            <p>
-              {name
-                ? 'Ask for a change, or ask how it is doing.'
-                : 'Describe a rule for NBA or NFL winner markets on Kalshi or Polymarket.'}
-            </p>
-            {!name &&
-              EXAMPLES.map((x) => (
-                <button key={x} className="example" onClick={() => setText(x)}>
-                  {x}
-                </button>
-              ))}
+            {id === null ? (
+              <>
+                <h1>What do you want to trade?</h1>
+                <p>Describe a rule for NBA or NFL winner markets on Kalshi or Polymarket.</p>
+              </>
+            ) : (
+              <p>Ask for a change to {name ?? 'this strategy'}, or ask how it is doing.</p>
+            )}
           </div>
         )}
         {turns.map((t, i) => (
@@ -94,18 +101,28 @@ export function Chat({ id, name, onReply }: Props) {
       </div>
       <form onSubmit={submit}>
         <textarea
+          ref={box}
           aria-label="Message"
           rows={2}
           maxLength={4000}
           value={text}
-          onChange={(e) => setText(e.target.value)}
+          onChange={(e) => onText(e.target.value)}
           onKeyDown={onKey}
           placeholder={name ? 'Cut position size by half' : 'Buy $100 of the Lakers if…'}
         />
-        <button className="primary" disabled={waiting || !text.trim()}>
+        <button className="go" disabled={waiting || !text.trim()}>
           Send
         </button>
       </form>
+      {id === null && turns.length === 0 && (
+        <ul className="examples" aria-label="Examples">
+          {EXAMPLES.map((x) => (
+            <li key={x}>
+              <button onClick={() => onText(x)}>{x}</button>
+            </li>
+          ))}
+        </ul>
+      )}
     </section>
   )
 }

@@ -9,7 +9,7 @@ from typing import Any, Protocol
 from .domain.fills import Fill
 from .domain.game import Game, GameHistory
 from .domain.market import Bar, Book, League, Market, Quote, Venue
-from .domain.records import Event, Mark, Position, Strategy, StrategyStatus, Version
+from .domain.records import Event, Heartbeat, Mark, Position, Strategy, StrategyStatus, Ticket, Version
 from .domain.strategy import StrategySpec
 
 Clock = Callable[[], int]
@@ -17,6 +17,33 @@ Clock = Callable[[], int]
 
 class SourceUnavailable(RuntimeError):
     """An outside service did not answer usefully. Safe to try again later."""
+
+
+class OrderRejected(RuntimeError):
+    """The exchange refused the order, or it never left. Nothing was traded."""
+
+
+class OutcomeUnknown(RuntimeError):
+    """The order was sent and no clear answer came back. It must be looked up, never sent again."""
+
+
+class OrderNotSeen(LookupError):
+    """The exchange does not list the order. It may still be on its way."""
+
+
+class Exchange(Protocol):
+    """An account that trades. Only the order desk uses it."""
+
+    def send(self, t: Ticket) -> Fill | None:
+        """Trade now or not at all. None when nothing was filled. Never retries."""
+        ...
+
+    def find(self, t: Ticket) -> Fill | None:
+        """What became of an order sent earlier. Raises OrderNotSeen."""
+        ...
+
+    def cash(self) -> Decimal: ...
+    def holdings(self) -> Mapping[str, Decimal]: ...
 
 
 class MarketData(Protocol):
@@ -66,8 +93,21 @@ class StrategyStore(Protocol):
 
     def open_position(self, sid: int, market_id: str) -> Position | None: ...
     def positions(self, sid: int, open_only: bool = False) -> Sequence[Position]: ...
-    def record_entry(self, sid: int, version: int, quote: Quote, fill: Fill, why: str) -> bool: ...
-    def record_exit(self, pos: Position, fill: Fill, now: int, why: str, settled: bool = False) -> None: ...
+    def record_entry(
+        self, sid: int, version: int, quote: Quote, fill: Fill, why: str, ticket: str | None = None
+    ) -> bool:
+        """Saves the position and removes the ticket it came from, in one transaction."""
+        ...
+
+    def record_exit(
+        self, pos: Position, fill: Fill, now: int, why: str, settled: bool = False, ticket: str | None = None
+    ) -> None: ...
+    def add_ticket(self, t: Ticket) -> None: ...
+    def open_ticket(self, sid: int, market_id: str) -> Ticket | None: ...
+    def open_tickets(self) -> Sequence[Ticket]: ...
+    def drop_ticket(self, tid: str) -> None: ...
+    def beat(self, beat: Heartbeat) -> None: ...
+    def heartbeat(self) -> Heartbeat | None: ...
     def spent_on(self, sid: int, day: str) -> Decimal: ...
     def realized_on(self, sid: int, day: str) -> Decimal: ...
     def claim_scan(self, sid: int, day: str, market_id: str) -> bool:

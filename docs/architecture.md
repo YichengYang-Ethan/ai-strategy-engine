@@ -5,7 +5,7 @@
 ```
 interfaces    web page and API, command line, rendering, worker process, wiring (bootstrap.py)
     |
-adapters      Kalshi, Polymarket, ESPN, Codex, SQLite       application   chat, preview, backtest, engine, worker
+adapters      Kalshi, Polymarket, ESPN, Codex, SQLite       application   chat, preview, backtest, engine, order desk, worker
     |                                                           |
     +------------------------- ports.py ------------------------+
                                   |
@@ -19,6 +19,9 @@ Imports only point down. Adapters and application can't import each other. `make
 | What can a strategy say? | `domain/strategy.py` |
 | When does it buy or sell? | `domain/rules.py`, then `application/engine.py` for limits and order |
 | What would an order fill at? | `domain/fills.py`, `domain/fees.py` |
+| Where does an order go? | `application/desk.py`. `PaperDesk` records the fill, `ExchangeDesk` sends it |
+| What exactly is sent to Kalshi? | `adapters/kalshi_orders.py`, and nowhere else |
+| How much may an account spend? | `Permit` in `domain/account.py` |
 | What does the app need from a venue? | `MarketData` in `ports.py` |
 | How is a Polymarket field read? | `adapters/polymarket.py`, and nowhere else |
 | What is stored? | `domain/records.py` for the shape, `adapters/sqlite_store.py` for the tables |
@@ -36,9 +39,13 @@ Imports only point down. Adapters and application can't import each other. `make
 
 `Engine.step` does the same thing in steps 4 and 6. Only the source of quotes and books differs.
 
+The engine works out a fill from the order book and hands it to a desk. On paper that fill is the result. On an exchange it is the plan, and the position is what the exchange reports back ([0010](decisions/0010-accounts-and-orders.md)).
+
 ## Rules that must stay true
 
-- No code can place a real order. `MarketData` has no method for it.
+- Orders leave the program in one place, `ExchangeDesk`, and never without a permit. Paper has no exchange at all.
+- Only a person at a terminal can unlock real money. The page and the chat can only lock it.
+- An order is sent once. If the answer is unclear it is looked up, and nothing else happens in that market until it is known.
 - A missing price, volume, score or start time means "don't act". It is never read as zero.
 - An order and its position are written in one transaction, and one strategy can hold a market once at a time.
 - The worker keeps nothing it can't rebuild, so killing it at any moment is safe.

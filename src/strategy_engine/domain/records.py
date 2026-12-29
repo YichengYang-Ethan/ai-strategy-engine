@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from decimal import Decimal
 from enum import StrEnum
+from typing import Literal
 
 from .strategy import StrategySpec
 
@@ -61,6 +62,29 @@ class Position:
     def pnl(self) -> Decimal:
         """Cash back minus cash in. For an open position this leaves out what is still held."""
         return self.proceeds - self.cost
+
+
+@dataclass(frozen=True, slots=True)
+class Ticket:
+    """An order that is about to be sent to an exchange. Stored first, so a crash can't lose it."""
+
+    id: str
+    strategy_id: int
+    version: int
+    market_id: str
+    side: Literal["buy", "sell"]
+    qty: int
+    limit: Decimal
+    ts: int
+    why: str
+
+
+@dataclass(frozen=True, slots=True)
+class Heartbeat:
+    """When the worker last finished a pass, and how many markets it checked."""
+
+    ts: int
+    markets: int
 
 
 @dataclass(frozen=True, slots=True)

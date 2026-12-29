@@ -103,6 +103,16 @@ def highest_entry_price(spec: StrategySpec, ask: Decimal) -> Decimal:
     return cap
 
 
+def exit_prices(ex: Exit, pos: Position) -> tuple[Decimal | None, Decimal | None]:
+    """(take profit, stop loss) as prices. When both kinds of take profit are set, the nearer one counts."""
+    profits = []
+    if ex.take_profit_price:
+        profits.append(dec(ex.take_profit_price))
+    if ex.take_profit_points:
+        profits.append(pos.entry_price + dec(ex.take_profit_points))
+    return min(profits, default=None), dec(ex.stop_loss_price) if ex.stop_loss_price else None
+
+
 def exit_reason(ex: Exit, pos: Position, q: Quote) -> str | None:
     if q.bid is not None:
         if ex.stop_loss_price and q.bid <= dec(ex.stop_loss_price):

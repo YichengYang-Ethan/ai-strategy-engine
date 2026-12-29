@@ -9,6 +9,11 @@ export type Backtest = Schemas['BacktestView']
 export type Preview = Schemas['PreviewView']
 export type Reply = Schemas['ReplyView']
 export type Turn = Schemas['Said']
+export type Account = Schemas['AccountView']
+export type Overview = Schemas['OverviewView']
+export type Board = Schemas['BoardResponse']
+export type Game = Schemas['GameView']
+export type Point = Schemas['Point']
 
 async function call<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
   let answer: Response
@@ -29,9 +34,14 @@ async function call<T>(path: string, method = 'GET', body?: unknown): Promise<T>
 }
 
 export const api = {
+  account: () => call<Account>('/account'),
+  lock: () => call<Account>('/account/lock', 'POST'),
+  overview: () => call<Overview>('/overview'),
+  board: () => call<Board>('/board'),
   strategies: () => call<Strategy[]>('/strategies'),
   strategy: (id: number) => call<Detail>(`/strategies/${id}`),
-  worker: () => call<Schemas['WorkerView']>('/worker'),
+  chart: (id: number, market: string, start: number, end: number) =>
+    call<Point[]>(`/strategies/${id}/chart?${new URLSearchParams({ market, start: `${start}`, end: `${end}` })}`),
   chat: (turns: Turn[], id: number | null) =>
     call<Reply>('/chat', 'POST', { turns: turns.slice(-12), strategy_id: id }),
   preview: (id: number) => call<Preview>(`/strategies/${id}/preview`, 'POST'),

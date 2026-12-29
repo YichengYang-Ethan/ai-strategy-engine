@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Sequence
+from datetime import datetime
 
 from ..application.backtest import Result
 from ..application.drafting import Reply
-from ..application.service import Activation, Preview, Round, Status
+from ..application.service import AccountStatus, Activation, Preview, Round, Status
 from ..domain.records import Event
 from ..domain.rules import words
 from ..domain.strategy import Condition, HalftimeScore, PregamePrice, PriceChange, PriceLevel, StrategySpec
@@ -56,7 +58,7 @@ def strategy_rows(s: StrategySpec) -> list[tuple[str, str]]:
         rows.append(("Exit", f"after {ex.max_hold_minutes} min"))
     rows.append(("Exit", "otherwise hold to settlement"))
     limits = f"{r.max_open_positions} open, {r.max_entries_per_market} per market, "
-    limits += f"spread up to {r.max_spread * 100:g}c, slippage up to {r.max_slippage * 100:g}c"
+    limits += f"spread up to {r.max_spread * 100:g}¢, slippage up to {r.max_slippage * 100:g}¢"
     rows.append(("Limits", limits))
     if r.min_volume_24h:
         rows.append(
@@ -155,3 +157,28 @@ def status(s: Status) -> str:
 
 def events(rows: Sequence[Event]) -> str:
     return "\n".join(f"  {e.kind}: {e.detail}" for e in rows)
+
+
+def market(market_id: str) -> str:
+    """KXNBAGAME-27JAN01BOSUTA-UTA becomes "UTA vs BOS, Jan 1". An id of another shape is shown as it is."""
+    if m := re.fullmatch(r"[^-]+-(\d\d[A-Z]{3}\d\d)([A-Z]+)-([A-Z]+)", market_id):
+        day, pair, team = datetime.strptime(m[1], "%y%b%d"), m[2], m[3]
+        other = pair.removeprefix(team) if pair.startswith(team) else pair.removesuffix(team)
+        return f"{team} vs {other}, {day:%b} {day.day}"
+    if m := re.fullmatch(r"\w+-(\w+)-(\w+)-(\d{4}-\d\d-\d\d)#(\w+)", market_id):
+        day, team = datetime.fromisoformat(m[3]), m[4]
+        others = [t.upper() for t in (m[1], m[2]) if not team.startswith(t.upper())]
+        versus = f" vs {others[0]}" if len(others) == 1 else ""
+        return f"{team}{versus}, {day:%b} {day.day}"
+    return market_id
+
+
+def account(a: AccountStatus) -> str:
+    out = [f"Account: {a.kind}", f"  Cash: {'not known' if a.cash is None else f'${a.cash}'}"]
+    if a.permit:
+        out.append(f"  Limits: ${a.permit.per_order} per order, ${a.permit.per_day} per day")
+    out.append(f"  Bought today: ${a.spent_today:.2f}")
+    if a.missing:
+        out.append(f"  The exchange holds less than our records in: {', '.join(a.missing)}")
+    out.append(f"  {'Ready' if a.ready else f'Not ready: {a.problem}'}")
+    return "\n".join(out)

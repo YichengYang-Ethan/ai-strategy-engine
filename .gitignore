@@ -12,3 +12,5 @@ __pycache__/
 node_modules/
 web/dist/
 *.tsbuildinfo
+*.pem
+permit.json

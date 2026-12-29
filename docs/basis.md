@@ -46,5 +46,21 @@ Every numeric constant in the code has a row here, and a test checks that. The k
 | `service.GAMES_LEAGUE` | 16 | Choice | About one NFL week |
 | `service.MAX_FIXES` | 2 | Choice | A limit that two changes can't fix needs the user |
 | `drafting.REMEMBER` | 12 turns | Choice | Keeps the prompt short. The current spec is always included |
+| `service.CHART_BEFORE` | 30 min | Choice | Enough of the price before and after a trade to see why it happened |
+| `service.CHART_MAX` | 3 days | Choice | A game market rarely moves much earlier than that |
+| `board.KEEP` | 15 s | Choice | The same pace as the score feed during games |
+| `board.MAX_GAMES` | 10 per league | Choice | One night of the NBA, or most of an NFL week |
 | Page refresh | every 5 s | Choice | The worker makes one pass in that time |
 | Worker pass | every 5 s | Choice | Fast enough for minute-scale rules, and far under both venues' limits |
+
+## Orders on an exchange
+
+| Constant | Value | Kind | Basis |
+|---|---|---|---|
+| `desk.READ_LAG` | 10 s | Measured | Kalshi's order reads run behind its writes. A new order can briefly be missing or show too few fills |
+| `desk.GIVE_UP` | 2 min | Choice | Far longer than the lag above. A ticket the exchange still does not list was never received |
+| `kalshi_orders.LOOK_BACK` | 60 s | Choice | Kalshi refuses a signature more than 30 s off its clock, so 60 s covers both directions |
+| Request timeout | 10 s | Choice | After that the outcome counts as unknown and is looked up |
+| Order type | `fill_or_kill` to buy, `immediate_or_cancel` with `reduce_only` to sell | [Kalshi, create order](https://docs.kalshi.com/api-reference/orders/create-order-v2) | A buy is all or nothing, so nothing is left resting. A sell takes what is there and can't open a new position |
+| Demo limits | $100 per order, $1,000 per day | Choice | Mock funds. The example strategies fit |
+| Live limits | none by default | Choice | The user types both numbers, and they run out after 12 hours unless told otherwise |

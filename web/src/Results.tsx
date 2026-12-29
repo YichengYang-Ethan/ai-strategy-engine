@@ -1,85 +1,57 @@
-import type { Backtest, Position, Preview } from './api/client'
-import { cents, money, plural, time, tone } from './format'
-
-export function Positions({ rows }: { rows: Position[] }) {
-  return (
-    <ul className="positions">
-      {rows.map((p) => (
-        <li key={`${p.market}-${p.opened_at}`}>
-          <div className="line">
-            <span className="market">{p.market}</span>
-            <span className={`num ${tone(p.pnl)}`}>{money(p.pnl)}</span>
-          </div>
-          <div className="sub">
-            {p.contracts} at {cents(p.entry_price)}, {time(p.opened_at)}. {p.entry_reason}
-          </div>
-          <div className="sub">
-            {p.open
-              ? p.bid !== null && p.bid_at !== null
-                ? `Open. Bid ${cents(p.bid)} at ${time(p.bid_at)}`
-                : 'Open. No bid seen yet'
-              : `Closed. ${p.exit_reason}`}
-          </div>
-        </li>
-      ))}
-    </ul>
-  )
-}
+import type { Backtest, Preview } from './api/client'
+import { LineChart } from './Chart'
+import { cents, money, plural, wholeDollars } from './format'
+import { resultLine } from './Overview'
+import { Trades } from './Trades'
 
 export function PreviewCard({ result }: { result: Preview }) {
   return (
-    <div className="card">
-      <h3>Markets and data</h3>
+    <section>
+      <h2>Markets and data</h2>
       <p>
         Matches {plural(result.markets.length, 'open market')}. Would buy {result.would_buy.length} right now.
       </p>
-      {result.markets.length > 0 && (
-        <details>
-          <summary>Show markets</summary>
-          <p className="sub">{result.markets.join(', ')}</p>
-        </details>
+      {result.would_buy.length > 0 && (
+        <ul className="plain">
+          {result.would_buy.map((p) => (
+            <li key={p.market}>
+              <b>{p.title}</b>, {p.contracts} at {cents(p.entry_price)}. <span className="sub">{p.entry_reason}</span>
+            </li>
+          ))}
+        </ul>
       )}
       <ul className="notes">
         {result.sources.map((x) => (
           <li key={x}>{x}</li>
         ))}
+        {result.needs_live_history && (
+          <li>Price changes need a few minutes of live quotes, so they never show up here.</li>
+        )}
       </ul>
-      <ul className="positions">
-        {result.would_buy.map((p) => (
-          <li key={p.market}>
-            <div className="line">
-              <span className="market">{p.market}</span>
-              <span className="num">
-                {p.contracts} at {cents(p.entry_price)}
-              </span>
-            </div>
-            <div className="sub">{p.entry_reason}</div>
-          </li>
-        ))}
-      </ul>
-      {result.needs_live_history && (
-        <p className="sub">Price changes need a few minutes of live quotes, so they never show up here.</p>
+      {result.markets.length > 0 && (
+        <details>
+          <summary>Show the markets</summary>
+          <p className="ids">{result.markets.join(', ')}</p>
+        </details>
       )}
-    </div>
+    </section>
   )
 }
 
-export function BacktestCard({ rounds }: { rounds: Backtest[] }) {
+export function BacktestCard({ rounds, sid }: { rounds: Backtest[]; sid: number }) {
   return rounds.map((r) => (
-    <div className="card" key={r.version}>
-      <h3>
-        Backtest of version {r.version}
-        <span className={`num ${tone(r.pnl)}`}>{money(r.pnl)}</span>
-      </h3>
-      <p>
-        {plural(r.games, 'finished game')}, {plural(r.trades.length, 'trade')}, {plural(r.winners, 'winner')}, after
-        fees.
-      </p>
+    <section key={r.version}>
+      <h2>Backtest of version {r.version}</h2>
+      <h3>{r.trades.length ? resultLine(r.pnl, r.trades.length, r.winners) : 'No trades'}</h3>
+      <p className="sub">{plural(r.games, 'finished game')}, fees included.</p>
       {r.explanation && <p className="changed">{r.explanation}</p>}
+      {r.curve.length > 1 && (
+        <LineChart points={r.curve} step format={money} axis={wholeDollars} label={`P&L of the backtest of version ${r.version}`} />
+      )}
       {r.trades.length > 0 && (
         <details>
-          <summary>Show trades</summary>
-          <Positions rows={r.trades} />
+          <summary>Show {plural(r.trades.length, 'trade')}</summary>
+          <Trades rows={r.trades} sid={sid} />
         </details>
       )}
       <ul className="notes">
@@ -87,6 +59,6 @@ export function BacktestCard({ rounds }: { rounds: Backtest[] }) {
           <li key={n}>{n}</li>
         ))}
       </ul>
-    </div>
+    </section>
   ))
 }

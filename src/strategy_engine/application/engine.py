@@ -5,7 +5,6 @@ from __future__ import annotations
 from collections import Counter, defaultdict, deque
 from collections.abc import Callable
 from decimal import Decimal
-from enum import StrEnum
 
 from ..domain.calendar import trading_day
 from ..domain.fills import Fill, buy, sell
@@ -14,6 +13,7 @@ from ..domain.records import Position, StrategyStatus
 from ..domain.rules import dec, entry_reason, exit_reason, highest_entry_price, is_time_to_look
 from ..domain.strategy import StrategySpec
 from ..ports import StrategyStore
+from .desk import Block, Desk, PaperDesk
 
 D = Decimal
 BookFor = Callable[[Quote], Book | None]
@@ -21,20 +21,10 @@ KEEP_MIDS = 4 * 3600 + 120  # the longest price_change window, plus slack
 WINDOW_SLACK = 90  # how much older than the window a quote may be and still count
 
 
-class Block(StrEnum):
-    """Why an entry whose rule came true was not made."""
-
-    ALREADY_TRADED = "market already traded"
-    SPREAD = "spread too wide"
-    VOLUME = "24h volume too low or unknown"
-    OPEN_POSITIONS = "too many open positions"
-    DAILY_EXPOSURE = "daily exposure reached"
-    NO_FILL = "no fill within the price limit"
-
-
 class Engine:
-    def __init__(self, store: StrategyStore, book_for: BookFor):
+    def __init__(self, store: StrategyStore, book_for: BookFor, desk: Desk | None = None):
         self._store = store
+        self._desk = desk or PaperDesk(store)
         self._book_for = book_for
         self._mids: dict[str, deque[tuple[int, Decimal]]] = defaultdict(deque)
         self._bids: dict[str, Decimal] = {}
@@ -53,6 +43,8 @@ class Engine:
 
     def step(self, sid: int, version: int, spec: StrategySpec, q: Quote, entries_on: bool) -> None:
         """Settle, then exit, then enter. At most one of them happens per quote."""
+        if self._desk.waiting(sid, q):
+            return
         pos = self._store.open_position(sid, q.market.id)
         if q.payout is not None:
             if pos:
@@ -70,7 +62,7 @@ class Engine:
         """A position keeps the exits of the version it was opened under."""
         why = exit_reason(self._store.version(pos.strategy_id, pos.version).spec.exit, pos, q)
         if why and (book := self._book_for(q)) and (fill := sell(book, pos.qty, q.market.fee)):
-            self._store.record_exit(pos, fill, q.ts, why)
+            self._desk.sell(pos, q, fill, why)
 
     def _try_entry(self, sid: int, version: int, spec: StrategySpec, q: Quote) -> None:
         if not is_time_to_look(spec, q):
@@ -91,8 +83,7 @@ class Engine:
     ) -> Block | None:
         book, cap = self._book_for(q), highest_entry_price(spec, ask)
         if book and (fill := buy(book, dec(spec.position_usd), cap, q.market.fee, q.market.min_order)):
-            self._store.record_entry(sid, version, q, fill, why)
-            return None
+            return self._desk.buy(sid, version, q, fill, dec(spec.position_usd), why)
         return Block.NO_FILL
 
     def _move(self, q: Quote, window: int) -> Decimal | None:

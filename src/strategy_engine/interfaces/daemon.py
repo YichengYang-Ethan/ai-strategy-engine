@@ -31,7 +31,8 @@ def start(config: Config) -> str:
     config.home.mkdir(parents=True, exist_ok=True)
     with config.worker_log.open("a") as out:
         cmd = [sys.executable, "-m", MODULE, "worker", "run"]
-        p = subprocess.Popen(cmd, stdout=out, stderr=out, start_new_session=True)
+        env = {**os.environ, "SE_HOME": str(config.base), "SE_ACCOUNT": config.account}
+        p = subprocess.Popen(cmd, stdout=out, stderr=out, start_new_session=True, env=env)
     config.worker_pid.write_text(str(p.pid))
     return f"Worker started (pid {p.pid}). It keeps running after this chat closes."
 
@@ -50,4 +51,5 @@ def run(config: Config) -> None:
     stops: list[int] = []
     for sig in (signal.SIGTERM, signal.SIGINT):
         signal.signal(sig, lambda number, _frame: stops.append(number))
+    logging.getLogger(__name__).info("account: %s", config.account)
     run_forever(build_worker(config), lambda: bool(stops))

@@ -1,6 +1,6 @@
 # AI Strategy Engine: project outline
 
-Turn a plain-English trading idea into a strategy that can be tested, approved, and left running on prediction markets. All orders are simulated.
+Turn a plain-English trading idea into a strategy that can be tested, approved, and left running on prediction markets. Orders are simulated by default.
 
 ## The main design choice
 
@@ -12,7 +12,7 @@ user message
    -> validator          rejects specs that contradict themselves or name markets that don't exist
    -> backtest           replays real price history through the same engine used live
    -> activate           an explicit command from the user, never decided by the model
-   -> worker             background process: quotes -> engine -> simulated orders
+   -> worker             background process: quotes -> engine -> order desk (paper, demo or live)
    -> chat               status, edits, pause, resume
 ```
 
@@ -47,7 +47,7 @@ The agent, the command line and the web chat all call the same small set of func
 
 ## Order of work
 
-As of 2026-12-29 all seven steps are built. [docs/acceptance.md](docs/acceptance.md) has the evidence. Momentum and halftime have run through the worker on recorded games, not yet on a live one.
+As of 2026-12-29 all eight steps are built. [docs/acceptance.md](docs/acceptance.md) has the evidence. Momentum and halftime have run through the worker on recorded games, not yet on a live one.
 
 1. **Lakers price strategy, end to end.** Chat, spec, backtest, approval, worker, pause, edit.
 2. **Momentum scan.** Price change over a time window, across every open NBA market.
@@ -56,6 +56,7 @@ As of 2026-12-29 all seven steps are built. [docs/acceptance.md](docs/acceptance
 5. **Halftime strategy.** Live scores matched to contracts, plus the pre-game price.
 6. **Second venue and a layered code base.** Polymarket next to Kalshi. Done.
 7. **Web chat.** Strategies, chat, test results, positions and a log on one page.
+8. **Accounts.** Paper, Kalshi demo and live behind one order desk, a portfolio view, and tonight's games. Demo and live wait for the owner's API key.
 
 ## Rules the engine follows
 
@@ -79,6 +80,8 @@ As of 2026-12-29 all seven steps are built. [docs/acceptance.md](docs/acceptance
 - A handful of settled games shows whether the logic works. It does not show whether the idea makes money.
 - The backtest covers the most recent settled games only, so a daily scan does not see the other games that were open on the same morning.
 - Live scores come from an undocumented ESPN endpoint and can lag. The halftime rule is only checked against finished games so far.
+- Orders can go to Kalshi only. Polymarket is paper only.
+- No order has been filled on a real exchange yet, demo or live.
 - Quotes are polled over REST. A websocket feed is a later step.
 
 ## Open questions for Kosmos
@@ -87,4 +90,4 @@ As of 2026-12-29 all seven steps are built. [docs/acceptance.md](docs/acceptance
 2. Should this plug into Strategies in Zero? If so, what does a strategy look like internally?
 3. Is there a live score feed to use?
 
-Defaults until answered: Kalshi unless the user names Polymarket, a standalone app with tool-shaped functions, simulated orders.
+Defaults until answered: Kalshi unless the user names Polymarket, a standalone app with tool-shaped functions, the paper account.

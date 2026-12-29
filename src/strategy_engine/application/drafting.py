@@ -29,7 +29,7 @@ class DraftingError(RuntimeError):
     """The model could not produce a valid answer."""
 
 
-RULES = """You turn a user's trading idea into a strategy spec for a simulated prediction market engine.
+RULES = """You turn a user's trading idea into a strategy spec for a prediction market engine.
 You never place orders and never activate a strategy. The user does that with a separate command.
 Do not run commands or read files. Everything you need is in this message.
 
@@ -158,6 +158,8 @@ def _problem(reply: Reply, teams: Teams, current: StrategySpec | None) -> str:
         if reply.spec is None:
             return "action is draft but spec is null"
         u = reply.spec.universe
+        if u.venue not in teams:
+            return f"this account can only trade on {', '.join(teams)}. Tell the user"
         if u.team and u.team not in teams.get(u.venue, {}).get(u.league, {}):
             return f"{u.team} is not a {u.league} team with an open market on {u.venue}"
     if reply.action == "clarify" and not reply.questions:

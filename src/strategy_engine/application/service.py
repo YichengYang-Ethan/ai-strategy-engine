@@ -6,17 +6,21 @@ It returns data. Turning it into text or HTML is up to the interface.
 from __future__ import annotations
 
 import json
+from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from decimal import Decimal
 
+from ..domain.account import AccountKind, Permit
 from ..domain.calendar import trading_day
 from ..domain.market import League, Market, Quote, Venue
-from ..domain.records import Event, Mark, Position, Strategy, StrategyStatus, Version
+from ..domain.records import Event, Heartbeat, Mark, Position, Strategy, StrategyStatus, Version
+from ..domain.rules import exit_prices
 from ..domain.strategy import PriceChange, StrategySpec
-from ..ports import Clock, LanguageModel, MarketData, ScoreFeed, StrategyStore
+from ..ports import Clock, Exchange, LanguageModel, MarketData, ScoreFeed, SourceUnavailable, StrategyStore
 from .backtest import Result, load, run
+from .desk import PAPER, Account
 from .drafting import Reply, Teams, Turn, propose_fix, respond
 from .engine import Engine
 from .snapshots import Snapshots, select
@@ -25,6 +29,9 @@ GAMES_ONE_TEAM, GAMES_LEAGUE = 7, 16  # how many finished games a backtest cover
 
 
 MAX_FIXES = 2  # rounds of repair before the result is shown as it is
+
+
+CHART_BEFORE, CHART_MAX = 1800, 3 * 86400  # seconds of price history around a trade
 
 
 class NotAllowed(ValueError):
@@ -72,6 +79,17 @@ class Round:
     explanation: str = ""
 
 
+@dataclass(frozen=True, slots=True)
+class AccountStatus:
+    kind: AccountKind
+    ready: bool  # a new order would be accepted
+    problem: str  # what to do when it is not ready
+    cash: Decimal | None
+    permit: Permit | None
+    spent_today: Decimal
+    missing: Sequence[str] = ()  # markets where the exchange holds less than our books say
+
+
 class Service:
     def __init__(
         self,
@@ -81,10 +99,12 @@ class Service:
         model: LanguageModel,
         clock: Clock,
         scratch: Callable[[], StrategyStore],
+        account: Account = PAPER,
     ):
         """`scratch` makes an empty store for runs that must leave no trace."""
         self._store, self._venues, self._scores = store, venues, scores
         self._model, self._clock, self._scratch = model, clock, scratch
+        self._account = account
         self._teams: Teams | None = None
 
     # chat
@@ -175,12 +195,65 @@ class Service:
     # running
     def activate(self, sid: int) -> Activation:
         latest, now = self.latest(sid), self._clock()
+        self._check_account(latest.spec)
         found = select(self._open(latest.spec, now), latest.spec.universe)
         if not found:
             raise NotAllowed("no open market matches this strategy right now")
         one_game = latest.spec.universe.scope == "next_game"
         self._store.activate(sid, latest.number, now, found[0].market.event_id if one_game else None)
         return Activation(sid, latest.number, len(found))
+
+    def _check_account(self, spec: StrategySpec) -> None:
+        """Refuse a strategy that this account could never fill, before it starts."""
+        if self._account.kind is AccountKind.PAPER:
+            return
+        permit = self._account.permit()
+        if problem := self._account_problem(permit):
+            raise NotAllowed(problem)
+        if permit and Decimal(str(spec.position_usd)) > permit.per_order:
+            raise NotAllowed(
+                f"it buys up to ${spec.position_usd:g} at a time, and this account allows ${permit.per_order}"
+            )
+
+    def _account_problem(self, permit: Permit | None) -> str:
+        if self._account.kind is AccountKind.PAPER:
+            return ""
+        if self._account.exchange is None:
+            return self._account.problem
+        if permit is None:
+            return "the account is locked. In a terminal: se --account live unlock --per-order 5 --per-day 20"
+        if permit.until is not None and self._clock() >= permit.until:
+            return "the permission to trade has run out. Unlock the account again in a terminal"
+        return ""
+
+    def account(self) -> AccountStatus:
+        permit = self._account.permit()
+        problem = self._account_problem(permit)
+        cash, missing = None, []
+        if self._account.exchange is not None:
+            try:
+                cash = self._account.exchange.cash()
+                missing = self._missing(self._account.exchange)
+            except SourceUnavailable as e:
+                problem = problem or f"the exchange does not answer: {e}"
+        day = trading_day(self._clock())
+        spent = sum((self._store.spent_on(s.id, day) for s in self._store.strategies()), Decimal(0))
+        return AccountStatus(self._account.kind, not problem, problem, cash, permit, spent, missing)
+
+    def _missing(self, exchange: Exchange) -> list[str]:
+        """More than we think is fine: the user may trade there as well. Less means our books are wrong."""
+        ours: Counter[str] = Counter()
+        for s in self._store.strategies():
+            for p in self._store.positions(s.id, open_only=True):
+                ours[p.market_id] += p.qty
+        theirs = exchange.holdings() if ours else {}
+        return [m for m, n in ours.items() if theirs.get(m, 0) < n]
+
+    def now(self) -> int:
+        return self._clock()
+
+    def heartbeat(self) -> Heartbeat | None:
+        return self._store.heartbeat()
 
     def pause(self, sid: int) -> None:
         """Stops new entries. Positions already open keep their exits."""
@@ -191,6 +264,7 @@ class Service:
     def resume(self, sid: int) -> None:
         if self._store.strategy(sid).status is not StrategyStatus.PAUSED:
             raise NotAllowed("only a paused strategy can be resumed")
+        self._check_account(self.status(sid).spec)
         self._store.set_status(sid, StrategyStatus.ACTIVE, self._clock(), "resumed by user")
 
     def status(self, sid: int) -> Status:
@@ -211,6 +285,19 @@ class Service:
 
     def events(self, sid: int, limit: int = 20) -> Sequence[Event]:
         return self._store.events(sid, limit)
+
+    def exit_prices(self, p: Position) -> tuple[Decimal | None, Decimal | None]:
+        """(take profit, stop loss) under the version the position was opened with."""
+        return exit_prices(self._store.version(p.strategy_id, p.version).spec.exit, p)
+
+    def chart(self, sid: int, market_id: str, start: int, end: int) -> list[tuple[int, Decimal]]:
+        """Midpoints around a trade."""
+        u = self.latest(sid).spec.universe
+        venue = self._venues[u.venue]
+        end = min(end + CHART_BEFORE, self._clock())
+        start = max(start - CHART_BEFORE, end - CHART_MAX)
+        bars = venue.history(venue.quote(u.league, market_id).market, start, end)
+        return [(b.ts, (b.bid + b.ask) / 2) for b in bars if b.bid is not None and b.ask is not None]
 
     def close(self) -> None:
         self._store.close()

@@ -1,19 +1,27 @@
-"""se web | chat | status | worker"""
+"""se [--account paper|demo|live] web | chat | status | worker | account | add-key | unlock | lock"""
 
 from __future__ import annotations
 
 import argparse
+import sys
+from dataclasses import replace
+from datetime import datetime
+from decimal import Decimal
+from pathlib import Path
 
 import uvicorn
 
+from ..adapters import permit_file
 from ..application.drafting import DraftingError, Turn
 from ..application.service import NotAllowed, Service
+from ..domain.account import AccountKind, Permit
 from ..ports import SourceUnavailable
 from . import daemon, render
-from .bootstrap import build_service, service_factory
+from .bootstrap import build_board, build_service, now, service_factory
 from .config import Config
 from .web.app import create_app
 
+CONFIRM = "real money"
 HELP = (
     "Commands: /preview /backtest /activate /status /log /pause /resume /new /quit. "
     "Anything else goes to the agent."
@@ -86,28 +94,77 @@ def chat(svc: Service, config: Config, sid: int | None) -> None:
                 print(f"Could not do that: {e}")
 
 
+def add_key(config: Config, file: Path) -> None:
+    """Copies the key where only this user can read it, and checks that the exchange accepts it."""
+    if config.account is AccountKind.PAPER:
+        sys.exit("The paper account needs no key. Use --account demo or --account live.")
+    pem = file.read_bytes()
+    config.home.mkdir(parents=True, exist_ok=True)
+    config.key_id.write_text(input("Key ID (shown next to the key on Kalshi): ").strip())
+    config.private_key.touch(mode=0o600)
+    config.private_key.chmod(0o600)
+    config.private_key.write_bytes(pem)
+    print(render.account(build_service(config).account()))
+
+
+def unlock_live(config: Config, permit: Permit) -> None:
+    """Only a person at a terminal can do this. No route, no agent action and no script leads here."""
+    if config.account is not AccountKind.LIVE:
+        sys.exit("Only the live account has a lock. Use: se --account live unlock ...")
+    if not sys.stdin.isatty():
+        sys.exit("This needs a person at a terminal.")
+    print(f"Strategies you activate will spend REAL MONEY on Kalshi, up to ${permit.per_order} per order")
+    print(f"and ${permit.per_day} per day, until {datetime.fromtimestamp(permit.until or 0):%d %b %H:%M}.")
+    if input(f"Type {CONFIRM!r} to go on: ").strip() != CONFIRM:
+        sys.exit("Nothing changed.")
+    permit_file.write(config.permit, permit)
+    print("Unlocked. To stop new orders: se --account live lock")
+
+
 def main() -> None:
     p = argparse.ArgumentParser(prog="se", description=__doc__)
+    p.add_argument("--account", type=AccountKind, choices=list(AccountKind), help="paper unless given")
     sub = p.add_subparsers(dest="cmd", required=True)
     sub.add_parser("chat", help="describe, test and manage strategies").add_argument("--strategy", type=int)
-    sub.add_parser("web", help="open the web chat").add_argument("--port", type=int, default=8321)
+    sub.add_parser("web", help="open the web chat").add_argument("--port", type=int)
     sub.add_parser("status", help="show every strategy")
     sub.add_parser("worker", help="the background process").add_argument(
         "do", choices=["start", "stop", "run"]
     )
+    sub.add_parser("account", help="cash, limits, and whether the exchange agrees on what is held")
+    add = sub.add_parser("add-key", help="use the private key file that Kalshi gave you")
+    add.add_argument("file", type=Path)
+    unlock = sub.add_parser("unlock", help="allow real orders for a while, in a terminal only")
+    unlock.add_argument("--per-order", type=Decimal, required=True, help="most dollars one order may cost")
+    unlock.add_argument("--per-day", type=Decimal, required=True, help="most dollars of new positions a day")
+    unlock.add_argument("--hours", type=int, default=12)
+    sub.add_parser("lock", help="stop new real orders at once")
     a, config = p.parse_args(), Config.from_env()
+    if a.account:
+        config = replace(config, account=a.account)
     if a.cmd == "worker":
         if a.do == "run":
             daemon.run(config)
         else:
             print(daemon.start(config) if a.do == "start" else daemon.stop(config))
     elif a.cmd == "web":
-        print(f"Open http://127.0.0.1:{a.port}")
-        uvicorn.run(create_app(config, service_factory(config)), port=a.port, log_level="warning")
+        port = a.port or config.port
+        print(f"{config.account.title()} account. Open http://127.0.0.1:{port}")
+        app = create_app(config, service_factory(config), build_board(config))
+        uvicorn.run(app, port=port, log_level="warning")
     elif a.cmd == "status":
         for s in build_service(config).all_status():
             print(render.status(s))
         print(f"Worker: {'running' if daemon.running_pid(config) else 'stopped'}")
+    elif a.cmd == "account":
+        print(render.account(build_service(config).account()))
+    elif a.cmd == "add-key":
+        add_key(config, a.file)
+    elif a.cmd == "unlock":
+        unlock_live(config, Permit(a.per_order, a.per_day, now() + a.hours * 3600))
+    elif a.cmd == "lock":
+        permit_file.remove(config.permit)
+        print("Locked. Nothing new will be bought. Open positions still follow their exits.")
     else:
         chat(build_service(config), config, a.strategy)
 

@@ -1,6 +1,6 @@
 # AI Strategy Engine
 
-Describe a trading idea in plain English. The agent turns it into a strategy you can read, backtest, activate, and leave running on Kalshi or Polymarket NBA and NFL game markets. All orders are simulated. There is no code that places a real order.
+Describe a trading idea in plain English. The agent turns it into a strategy you can read, backtest, activate, and leave running on Kalshi or Polymarket NBA and NFL game markets. Orders are simulated unless you choose another account. The same strategy can also send orders to Kalshi's test exchange, or, after you unlock it yourself, to Kalshi.
 
 - [docs/demo.mp4](docs/demo.mp4): a 70-second recording. Waiting times are sped up eight times
 - [docs/acceptance.md](docs/acceptance.md): every part of the brief, checked
@@ -25,6 +25,24 @@ Open http://127.0.0.1:8321 and type an idea. The agent asks about anything uncle
 A background worker then checks the strategy every 5 seconds. It keeps running after the page and the server are closed. `uv run se status` shows every strategy, and `uv run se worker stop` stops the worker.
 
 The same chat works in a terminal with `uv run se chat`.
+
+## Three accounts
+
+| Account | Prices | Orders | Page |
+|---|---|---|---|
+| Paper, the default | Live, Kalshi and Polymarket | Filled here against the live order book | `uv run se web`, port 8321 |
+| Kalshi demo | Kalshi's test exchange | Sent to the test exchange, with mock funds | `uv run se --account demo web`, port 8322 |
+| Live | Live, Kalshi | Sent to Kalshi, with real money | `uv run se --account live web`, port 8323 |
+
+Each account has its own database, worker and page, and the page names the account at the top. Demo and live need an API key that you create on Kalshi:
+
+```bash
+uv run se --account demo add-key ~/Downloads/your-key-file.txt
+```
+
+The live account stays locked until a person types the limits and confirms them in a terminal. The permission runs out after 12 hours, and `uv run se --account live lock` or the button on the page ends it at once. No route, chat message or model answer can unlock it. The reasoning is in [0010](docs/decisions/0010-accounts-and-orders.md).
+
+Not tried yet: a filled order on Kalshi's demo or live exchange. Both need the owner's key. The order code is tested against an exchange held in memory.
 
 ## The brief, part by part
 

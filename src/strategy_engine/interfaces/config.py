@@ -6,14 +6,29 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
+from ..domain.account import AccountKind
+
+PORTS = {AccountKind.PAPER: 8321, AccountKind.DEMO: 8322, AccountKind.LIVE: 8323}
+
 
 @dataclass(frozen=True, slots=True)
 class Config:
-    home: Path
+    base: Path
+    account: AccountKind = AccountKind.PAPER
 
     @classmethod
     def from_env(cls) -> Config:
-        return cls(Path(os.environ.get("SE_HOME") or Path.home() / ".ai-strategy-engine"))
+        base = Path(os.environ.get("SE_HOME") or Path.home() / ".ai-strategy-engine")
+        return cls(base, AccountKind(os.environ.get("SE_ACCOUNT") or AccountKind.PAPER))
+
+    @property
+    def home(self) -> Path:
+        """Each account has its own folder, so mock and real money never share a database or a worker."""
+        return self.base if self.account is AccountKind.PAPER else self.base / self.account
+
+    @property
+    def port(self) -> int:
+        return PORTS[self.account]
 
     @property
     def database(self) -> Path:
@@ -21,7 +36,7 @@ class Config:
 
     @property
     def history(self) -> Path:
-        return self.home / "history"
+        return self.base / "history"
 
     @property
     def worker_pid(self) -> Path:
@@ -30,3 +45,15 @@ class Config:
     @property
     def worker_log(self) -> Path:
         return self.home / "worker.log"
+
+    @property
+    def key_id(self) -> Path:
+        return self.home / "kalshi-key-id"
+
+    @property
+    def private_key(self) -> Path:
+        return self.home / "kalshi-key.pem"
+
+    @property
+    def permit(self) -> Path:
+        return self.home / "permit.json"

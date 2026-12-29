@@ -1,4 +1,4 @@
-"""Simulated fills. Buys take asks, sells take bids, and depth runs out."""
+"""Fills worked out from an order book. Buys take asks, sells take bids, and depth runs out."""
 
 from __future__ import annotations
 
@@ -16,6 +16,7 @@ class Fill:
     qty: int
     notional: Decimal
     fee: Decimal
+    worst: Decimal | None = None  # the last price it had to accept, used as the limit of a real order
 
     @property
     def avg(self) -> Decimal:
@@ -23,7 +24,7 @@ class Fill:
 
 
 def _fill(parts: Parts, fees: FeeModel) -> Fill:
-    return Fill(sum(q for q, _ in parts), _notional(parts), fees.fee(parts))
+    return Fill(sum(q for q, _ in parts), _notional(parts), fees.fee(parts), parts[-1][1])
 
 
 def _notional(parts: Parts) -> Decimal:

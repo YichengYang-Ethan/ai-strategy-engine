@@ -304,10 +304,246 @@
      }
     }
    }
+  },
+  "/api/account": {
+   "get": {
+    "summary": "Account",
+    "operationId": "account_api_account_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AccountView"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/account/lock": {
+   "post": {
+    "summary": "Lock",
+    "description": "Stops new orders. The page can only lock. Unlocking needs a person at a terminal.",
+    "operationId": "lock_api_account_lock_post",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AccountView"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/overview": {
+   "get": {
+    "summary": "Overview",
+    "operationId": "overview_api_overview_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/OverviewView"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/board": {
+   "get": {
+    "summary": "Board",
+    "operationId": "board_api_board_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/BoardResponse"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/strategies/{sid}/chart": {
+   "get": {
+    "summary": "Chart",
+    "description": "Midpoints around one trade.",
+    "operationId": "chart_api_strategies__sid__chart_get",
+    "parameters": [
+     {
+      "name": "sid",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "title": "Sid"
+      }
+     },
+     {
+      "name": "market",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Market"
+      }
+     },
+     {
+      "name": "start",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "title": "Start"
+      }
+     },
+     {
+      "name": "end",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "title": "End"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/Point"
+         },
+         "title": "Response Chart Api Strategies  Sid  Chart Get"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
   }
  },
  "components": {
   "schemas": {
+   "AccountKind": {
+    "type": "string",
+    "enum": [
+     "paper",
+     "demo",
+     "live"
+    ],
+    "title": "AccountKind"
+   },
+   "AccountView": {
+    "properties": {
+     "kind": {
+      "$ref": "#/components/schemas/AccountKind"
+     },
+     "ready": {
+      "type": "boolean",
+      "title": "Ready"
+     },
+     "problem": {
+      "type": "string",
+      "title": "Problem"
+     },
+     "cash": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Cash"
+     },
+     "per_order": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Per Order"
+     },
+     "per_day": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Per Day"
+     },
+     "until": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Until"
+     },
+     "spent_today": {
+      "type": "number",
+      "title": "Spent Today"
+     },
+     "missing": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Missing"
+     }
+    },
+    "type": "object",
+    "required": [
+     "kind",
+     "ready",
+     "problem",
+     "cash",
+     "per_order",
+     "per_day",
+     "until",
+     "spent_today",
+     "missing"
+    ],
+    "title": "AccountView"
+   },
    "BacktestView": {
     "properties": {
      "version": {
@@ -337,6 +573,13 @@
       "type": "number",
       "title": "Pnl"
      },
+     "curve": {
+      "items": {
+       "$ref": "#/components/schemas/Point"
+      },
+      "type": "array",
+      "title": "Curve"
+     },
      "notes": {
       "items": {
        "type": "string"
@@ -357,10 +600,40 @@
      "trades",
      "winners",
      "pnl",
+     "curve",
      "notes",
      "explanation"
     ],
     "title": "BacktestView"
+   },
+   "BoardResponse": {
+    "properties": {
+     "ts": {
+      "type": "integer",
+      "title": "Ts"
+     },
+     "games": {
+      "items": {
+       "$ref": "#/components/schemas/GameView"
+      },
+      "type": "array",
+      "title": "Games"
+     },
+     "missing": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Missing"
+     }
+    },
+    "type": "object",
+    "required": [
+     "ts",
+     "games",
+     "missing"
+    ],
+    "title": "BoardResponse"
    },
    "ChatRequest": {
     "properties": {
@@ -414,6 +687,80 @@
     ],
     "title": "EventView"
    },
+   "GameView": {
+    "properties": {
+     "league": {
+      "type": "string",
+      "title": "League"
+     },
+     "day": {
+      "type": "string",
+      "title": "Day"
+     },
+     "start": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Start"
+     },
+     "state": {
+      "type": "string",
+      "title": "State"
+     },
+     "teams": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Teams"
+     },
+     "names": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Names"
+     },
+     "scores": {
+      "items": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "type": "array",
+      "title": "Scores"
+     },
+     "prices": {
+      "items": {
+       "$ref": "#/components/schemas/PriceView"
+      },
+      "type": "array",
+      "title": "Prices"
+     }
+    },
+    "type": "object",
+    "required": [
+     "league",
+     "day",
+     "start",
+     "state",
+     "teams",
+     "names",
+     "scores",
+     "prices"
+    ],
+    "title": "GameView"
+   },
    "HTTPValidationError": {
     "properties": {
      "detail": {
@@ -427,11 +774,148 @@
     "type": "object",
     "title": "HTTPValidationError"
    },
+   "HoldingView": {
+    "properties": {
+     "strategy_id": {
+      "type": "integer",
+      "title": "Strategy Id"
+     },
+     "strategy": {
+      "type": "string",
+      "title": "Strategy"
+     },
+     "venue": {
+      "type": "string",
+      "title": "Venue"
+     },
+     "position": {
+      "$ref": "#/components/schemas/PositionView"
+     }
+    },
+    "type": "object",
+    "required": [
+     "strategy_id",
+     "strategy",
+     "venue",
+     "position"
+    ],
+    "title": "HoldingView"
+   },
+   "OverviewView": {
+    "properties": {
+     "now": {
+      "type": "integer",
+      "title": "Now"
+     },
+     "worker_running": {
+      "type": "boolean",
+      "title": "Worker Running"
+     },
+     "worker_seen": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Worker Seen"
+     },
+     "worker_markets": {
+      "type": "integer",
+      "title": "Worker Markets"
+     },
+     "active": {
+      "type": "integer",
+      "title": "Active"
+     },
+     "total_pnl": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Total Pnl"
+     },
+     "realized_today": {
+      "type": "number",
+      "title": "Realized Today"
+     },
+     "at_risk": {
+      "type": "number",
+      "title": "At Risk"
+     },
+     "closed": {
+      "type": "integer",
+      "title": "Closed"
+     },
+     "winners": {
+      "type": "integer",
+      "title": "Winners"
+     },
+     "curve": {
+      "items": {
+       "$ref": "#/components/schemas/Point"
+      },
+      "type": "array",
+      "title": "Curve"
+     },
+     "holdings": {
+      "items": {
+       "$ref": "#/components/schemas/HoldingView"
+      },
+      "type": "array",
+      "title": "Holdings"
+     }
+    },
+    "type": "object",
+    "required": [
+     "now",
+     "worker_running",
+     "worker_seen",
+     "worker_markets",
+     "active",
+     "total_pnl",
+     "realized_today",
+     "at_risk",
+     "closed",
+     "winners",
+     "curve",
+     "holdings"
+    ],
+    "title": "OverviewView"
+   },
+   "Point": {
+    "properties": {
+     "ts": {
+      "type": "integer",
+      "title": "Ts"
+     },
+     "value": {
+      "type": "number",
+      "title": "Value"
+     }
+    },
+    "type": "object",
+    "required": [
+     "ts",
+     "value"
+    ],
+    "title": "Point"
+   },
    "PositionView": {
     "properties": {
      "market": {
       "type": "string",
       "title": "Market"
+     },
+     "title": {
+      "type": "string",
+      "title": "Title"
      },
      "open": {
       "type": "boolean",
@@ -511,11 +995,34 @@
        }
       ],
       "title": "Exit Reason"
+     },
+     "take_profit": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Take Profit"
+     },
+     "stop_loss": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Stop Loss"
      }
     },
     "type": "object",
     "required": [
      "market",
+     "title",
      "open",
      "contracts",
      "entry_price",
@@ -526,7 +1033,9 @@
      "opened_at",
      "closed_at",
      "entry_reason",
-     "exit_reason"
+     "exit_reason",
+     "take_profit",
+     "stop_loss"
     ],
     "title": "PositionView"
    },
@@ -566,6 +1075,48 @@
      "needs_live_history"
     ],
     "title": "PreviewView"
+   },
+   "PriceView": {
+    "properties": {
+     "venue": {
+      "type": "string",
+      "title": "Venue"
+     },
+     "team": {
+      "type": "string",
+      "title": "Team"
+     },
+     "bid": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Bid"
+     },
+     "ask": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Ask"
+     }
+    },
+    "type": "object",
+    "required": [
+     "venue",
+     "team",
+     "bid",
+     "ask"
+    ],
+    "title": "PriceView"
    },
    "ReplyView": {
     "properties": {
@@ -712,6 +1263,13 @@
       "type": "array",
       "title": "Positions"
      },
+     "curve": {
+      "items": {
+       "$ref": "#/components/schemas/Point"
+      },
+      "type": "array",
+      "title": "Curve"
+     },
      "events": {
       "items": {
        "$ref": "#/components/schemas/EventView"
@@ -726,6 +1284,7 @@
      "live",
      "draft",
      "positions",
+     "curve",
      "events"
     ],
     "title": "StrategyDetail"

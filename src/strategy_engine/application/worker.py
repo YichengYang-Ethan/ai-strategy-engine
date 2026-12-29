@@ -10,10 +10,11 @@ from dataclasses import dataclass
 
 from ..domain.calendar import SCAN_WINDOW, seconds_since_scan, trading_day
 from ..domain.market import League, Quote, Venue
-from ..domain.records import Mark, Position, Strategy, StrategyStatus
+from ..domain.records import Heartbeat, Mark, Strategy, StrategyStatus
 from ..domain.strategy import StrategySpec
 from ..ports import Clock, MarketData, ScoreFeed, StrategyStore
-from .engine import Block, Engine
+from .desk import PAPER, Account, Block, desk_for
+from .engine import Engine
 from .snapshots import Snapshots, select
 
 log = logging.getLogger(__name__)
@@ -26,17 +27,24 @@ class Job:
     version: int
     spec: StrategySpec
     activated_at: int
-    held: list[Position]
+    watched: list[str]  # markets it holds, or has an unanswered order in
 
 
 class Worker:
     def __init__(
-        self, store: StrategyStore, venues: Mapping[Venue, MarketData], scores: ScoreFeed, clock: Clock
+        self,
+        store: StrategyStore,
+        venues: Mapping[Venue, MarketData],
+        scores: ScoreFeed,
+        clock: Clock,
+        account: Account = PAPER,
     ):
         self._store, self._venues, self._clock = store, venues, clock
         self._snapshots = {v: Snapshots(data, scores) for v, data in venues.items()}
         self._told: set[tuple[int, str, Block]] = set()
-        self._engine = Engine(store, lambda q: venues[q.market.venue].book(q.market))
+        self._engine = Engine(
+            store, lambda q: venues[q.market.venue].book(q.market), desk_for(account, store, clock)
+        )
 
     def tick(self) -> int:
         """One pass over every strategy that is active or still holds something. Returns markets checked."""
@@ -46,22 +54,25 @@ class Worker:
                 checked += self._pass(venue, league, jobs)
             except Exception:  # one venue being down must not stop exits on the other
                 log.exception("pass failed for %s %s, trying again", venue, league)
+        self._store.beat(Heartbeat(self._clock(), checked))
         return checked
 
     def _jobs(self) -> dict[tuple[Venue, League], list[Job]]:
         out: dict[tuple[Venue, League], list[Job]] = defaultdict(list)
+        tickets = self._store.open_tickets()
         for s in self._store.strategies():
-            held = list(self._store.positions(s.id, open_only=True))
-            if s.live_version is None or not (s.status is StrategyStatus.ACTIVE or held):
+            watched = [p.market_id for p in self._store.positions(s.id, open_only=True)]
+            watched += [t.market_id for t in tickets if t.strategy_id == s.id]
+            if s.live_version is None or not (s.status is StrategyStatus.ACTIVE or watched):
                 continue
             v = self._store.version(s.id, s.live_version)
             u = v.spec.universe
-            out[u.venue, u.league].append(Job(s, v.number, v.spec, v.activated_at or 0, held))
+            out[u.venue, u.league].append(Job(s, v.number, v.spec, v.activated_at or 0, watched))
         return out
 
     def _pass(self, venue: Venue, league: League, jobs: list[Job]) -> int:
         now = self._clock()
-        held = [p.market_id for j in jobs for p in j.held]
+        held = [m for j in jobs for m in j.watched]
         quotes = self._snapshots[venue].take(league, [j.spec for j in jobs], held, now)
         by_id = {q.market.id: q for q in quotes}
         for q in quotes:
@@ -76,7 +87,7 @@ class Worker:
         wanted = [q.market.id for q in select(quotes, job.spec.universe, job.strategy.pinned_event)]
         if job.strategy.status is StrategyStatus.ACTIVE:
             self._note_scan(job, now, len(wanted))
-        markets = list(dict.fromkeys([p.market_id for p in job.held] + wanted))
+        markets = list(dict.fromkeys(job.watched + wanted))
         for m in markets:
             active = self._store.strategy(sid).status is StrategyStatus.ACTIVE
             self._engine.step(sid, job.version, job.spec, by_id[m], entries_on=active and m in wanted)
@@ -104,7 +115,7 @@ class Worker:
 
 
 def run_forever(worker: Worker, stopped: Callable[[], bool], every: float = 5.0) -> None:
-    log.info("worker started, simulated orders only")
+    log.info("worker started")
     last_note = float("-inf")
     while not stopped():
         start = time.monotonic()

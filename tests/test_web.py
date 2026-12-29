@@ -7,6 +7,7 @@ from support import T0, FakeScores, FakeVenue, q
 from test_drafting import Scripted, reply
 
 from strategy_engine.adapters.sqlite_store import SqliteStore
+from strategy_engine.application.board import Board
 from strategy_engine.application.service import Service
 from strategy_engine.interfaces import daemon
 from strategy_engine.interfaces.config import Config
@@ -25,8 +26,9 @@ def web(tmp_path, monkeypatch):
         store = SqliteStore(tmp_path / "s.db")
         return Service(store, {venue.venue: venue}, FakeScores(), model, lambda: T0, SqliteStore)
 
+    board = Board({venue.venue: venue}, FakeScores(), lambda: T0)
     client = TestClient(
-        create_app(Config(tmp_path), make_service, tmp_path / "none"), base_url="http://127.0.0.1"
+        create_app(Config(tmp_path), make_service, board, tmp_path / "none"), base_url="http://127.0.0.1"
     )
     client.venue = venue
     with client:  # one event loop for all requests, like the real server

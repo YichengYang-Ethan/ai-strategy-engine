@@ -143,10 +143,126 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/account": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Account */
+        get: operations["account_api_account_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/account/lock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Lock
+         * @description Stops new orders. The page can only lock. Unlocking needs a person at a terminal.
+         */
+        post: operations["lock_api_account_lock_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Overview */
+        get: operations["overview_api_overview_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/board": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Board */
+        get: operations["board_api_board_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/strategies/{sid}/chart": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Chart
+         * @description Midpoints around one trade.
+         */
+        get: operations["chart_api_strategies__sid__chart_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * AccountKind
+         * @enum {string}
+         */
+        AccountKind: "paper" | "demo" | "live";
+        /** AccountView */
+        AccountView: {
+            kind: components["schemas"]["AccountKind"];
+            /** Ready */
+            ready: boolean;
+            /** Problem */
+            problem: string;
+            /** Cash */
+            cash: number | null;
+            /** Per Order */
+            per_order: number | null;
+            /** Per Day */
+            per_day: number | null;
+            /** Until */
+            until: number | null;
+            /** Spent Today */
+            spent_today: number;
+            /** Missing */
+            missing: string[];
+        };
         /** BacktestView */
         BacktestView: {
             /** Version */
@@ -161,10 +277,21 @@ export interface components {
             winners: number;
             /** Pnl */
             pnl: number;
+            /** Curve */
+            curve: components["schemas"]["Point"][];
             /** Notes */
             notes: string[];
             /** Explanation */
             explanation: string;
+        };
+        /** BoardResponse */
+        BoardResponse: {
+            /** Ts */
+            ts: number;
+            /** Games */
+            games: components["schemas"]["GameView"][];
+            /** Missing */
+            missing: string[];
         };
         /** ChatRequest */
         ChatRequest: {
@@ -182,15 +309,80 @@ export interface components {
             /** Detail */
             detail: string;
         };
+        /** GameView */
+        GameView: {
+            /** League */
+            league: string;
+            /** Day */
+            day: string;
+            /** Start */
+            start: number | null;
+            /** State */
+            state: string;
+            /** Teams */
+            teams: string[];
+            /** Names */
+            names: string[];
+            /** Scores */
+            scores: (number | null)[];
+            /** Prices */
+            prices: components["schemas"]["PriceView"][];
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
+        /** HoldingView */
+        HoldingView: {
+            /** Strategy Id */
+            strategy_id: number;
+            /** Strategy */
+            strategy: string;
+            /** Venue */
+            venue: string;
+            position: components["schemas"]["PositionView"];
+        };
+        /** OverviewView */
+        OverviewView: {
+            /** Now */
+            now: number;
+            /** Worker Running */
+            worker_running: boolean;
+            /** Worker Seen */
+            worker_seen: number | null;
+            /** Worker Markets */
+            worker_markets: number;
+            /** Active */
+            active: number;
+            /** Total Pnl */
+            total_pnl: number | null;
+            /** Realized Today */
+            realized_today: number;
+            /** At Risk */
+            at_risk: number;
+            /** Closed */
+            closed: number;
+            /** Winners */
+            winners: number;
+            /** Curve */
+            curve: components["schemas"]["Point"][];
+            /** Holdings */
+            holdings: components["schemas"]["HoldingView"][];
+        };
+        /** Point */
+        Point: {
+            /** Ts */
+            ts: number;
+            /** Value */
+            value: number;
+        };
         /** PositionView */
         PositionView: {
             /** Market */
             market: string;
+            /** Title */
+            title: string;
             /** Open */
             open: boolean;
             /** Contracts */
@@ -213,6 +405,10 @@ export interface components {
             entry_reason: string;
             /** Exit Reason */
             exit_reason: string | null;
+            /** Take Profit */
+            take_profit: number | null;
+            /** Stop Loss */
+            stop_loss: number | null;
         };
         /** PreviewView */
         PreviewView: {
@@ -224,6 +420,17 @@ export interface components {
             would_buy: components["schemas"]["PositionView"][];
             /** Needs Live History */
             needs_live_history: boolean;
+        };
+        /** PriceView */
+        PriceView: {
+            /** Venue */
+            venue: string;
+            /** Team */
+            team: string;
+            /** Bid */
+            bid: number | null;
+            /** Ask */
+            ask: number | null;
         };
         /** ReplyView */
         ReplyView: {
@@ -271,6 +478,8 @@ export interface components {
             draft: components["schemas"]["SpecView"] | null;
             /** Positions */
             positions: components["schemas"]["PositionView"][];
+            /** Curve */
+            curve: components["schemas"]["Point"][];
             /** Events */
             events: components["schemas"]["EventView"][];
         };
@@ -555,6 +764,121 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WorkerView"];
+                };
+            };
+        };
+    };
+    account_api_account_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountView"];
+                };
+            };
+        };
+    };
+    lock_api_account_lock_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountView"];
+                };
+            };
+        };
+    };
+    overview_api_overview_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OverviewView"];
+                };
+            };
+        };
+    };
+    board_api_board_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BoardResponse"];
+                };
+            };
+        };
+    };
+    chart_api_strategies__sid__chart_get: {
+        parameters: {
+            query: {
+                market: string;
+                start: number;
+                end: number;
+            };
+            header?: never;
+            path: {
+                sid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Point"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

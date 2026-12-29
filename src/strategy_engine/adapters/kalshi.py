@@ -44,9 +44,11 @@ class Kalshi:
     venue = Venue.KALSHI
     history_limits = ""
 
-    def __init__(self, http: JsonClient | None = None):
+    def __init__(self, http: JsonClient | None = None, past: JsonClient | None = None):
+        """`past` reads finished games and price history, when that is not the exchange being traded on."""
         # Limits for calls without a login are not published. League-wide backtests run fine at this pace.
         self._http = http or JsonClient(BASE, per_second=6)
+        self._past = past or self._http
         self._fees: dict[League, FeeModel] = {}
 
     def open_quotes(self, league: League) -> list[Quote]:
@@ -79,7 +81,7 @@ class Kalshi:
         span = (MAX_PERIODS - 1) * 60
         for at in range(start, end, span + 60):
             window = {"start_ts": at, "end_ts": min(at + span, end), "period_interval": 1}
-            for c in self._http.get(path, window)["candlesticks"]:
+            for c in self._past.get(path, window)["candlesticks"]:
                 bid, ask = c["yes_bid"], c["yes_ask"]
                 out.append(
                     Bar(
@@ -98,7 +100,7 @@ class Kalshi:
         while True:
             size = PAGE if limit is None else min(PAGE, limit - len(out))
             query = {"series_ticker": SERIES[league], "status": status, "limit": size, "cursor": cursor}
-            page = self._http.get("/markets", query)
+            page = (self._past if status == "settled" else self._http).get("/markets", query)
             out += page["markets"]
             cursor = page.get("cursor") or ""
             if not cursor or (limit is not None and len(out) >= limit):

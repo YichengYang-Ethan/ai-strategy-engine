@@ -12,6 +12,8 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from ...adapters import permit_file
+from ...application.board import Board
 from ...application.drafting import DraftingError
 from ...application.service import NotAllowed, Service
 from ...domain.records import StrategyStatus
@@ -50,7 +52,7 @@ def _show(svc: Service, sid: int) -> views.StrategyDetail:
     s, latest = svc.status(sid), svc.latest(sid)
     is_draft = s.strategy.live_version is None or s.draft_version is not None
     draft = views.spec(latest.number, latest.spec) if is_draft else None
-    return views.detail(s, draft, list(svc.events(sid, 50)))
+    return views.detail(s, draft, list(svc.events(sid, 50)), svc.exit_prices)
 
 
 @router.get("/strategies")
@@ -108,9 +110,40 @@ def worker(request: Request) -> views.WorkerView:
     return views.WorkerView(running=daemon.running_pid(request.app.state.config) is not None)
 
 
-def create_app(config: Config, make_service: Callable[[], Service], page: Path = PAGE_FOLDER) -> FastAPI:
+@router.get("/account")
+def account(svc: Svc) -> views.AccountView:
+    return views.account(svc.account())
+
+
+@router.post("/account/lock")
+def lock(request: Request, svc: Svc) -> views.AccountView:
+    """Stops new orders. The page can only lock. Unlocking needs a person at a terminal."""
+    permit_file.remove(request.app.state.config.permit)
+    return views.account(svc.account())
+
+
+@router.get("/overview")
+def overview(request: Request, svc: Svc) -> views.OverviewView:
+    running = daemon.running_pid(request.app.state.config) is not None
+    return views.overview(svc.now(), svc.all_status(), svc.heartbeat(), running, svc.exit_prices)
+
+
+@router.get("/board")
+def board(request: Request) -> views.BoardResponse:
+    return views.board(request.app.state.board.view())
+
+
+@router.get("/strategies/{sid}/chart")
+def chart(svc: Svc, sid: int, market: str, start: int, end: int) -> list[views.Point]:
+    """Midpoints around one trade."""
+    return [views.Point(ts=t, value=float(p)) for t, p in svc.chart(sid, market, start, end)]
+
+
+def create_app(
+    config: Config, make_service: Callable[[], Service], board: Board, page: Path = PAGE_FOLDER
+) -> FastAPI:
     app = FastAPI(title="AI Strategy Engine")
-    app.state.config, app.state.make_service = config, make_service
+    app.state.config, app.state.make_service, app.state.board = config, make_service, board
     # Other sites open in the same browser can reach localhost. These two lines keep them out.
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
     app.middleware("http")(_only_from_our_page)

@@ -22,20 +22,26 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 import httpx
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from strategy_engine.adapters.codex import CodexCli
 from strategy_engine.adapters.espn import Espn
 from strategy_engine.adapters.kalshi import Kalshi
+from strategy_engine.adapters.kalshi_orders import DEMO, KalshiOrders
 from strategy_engine.adapters.sqlite_store import SqliteStore
 from strategy_engine.application.backtest import Replay, load
-from strategy_engine.application.service import Service
+from strategy_engine.application.service import NotAllowed, Service
 from strategy_engine.application.worker import Worker
+from strategy_engine.domain.account import AccountKind
 from strategy_engine.domain.calendar import trading_day
 from strategy_engine.domain.market import Bar, Book, League, Market, Quote, Venue
 from strategy_engine.domain.records import Position
 from strategy_engine.domain.strategy import StrategySpec
 from strategy_engine.interfaces import daemon
+from strategy_engine.interfaces.bootstrap import build_service, venues
 from strategy_engine.interfaces.config import Config
+from strategy_engine.ports import SourceUnavailable
 
 PORT = 8399
 ROOT = Path(__file__).parents[1]
@@ -445,6 +451,55 @@ def write(r: Report) -> None:
     (ROOT / "docs" / "acceptance.md").write_text("\n".join(lines) + "\n")
 
 
+def accounts(r: Report, c: Chat, config: Config) -> None:
+    part = "Accounts"
+    board = c.http.get("/api/board").json()
+    both = sum({p["venue"] for p in g["prices"]} == {"kalshi", "polymarket"} for g in board["games"])
+    r.check(
+        part, "Lists games with prices from both venues", both > 0, f"{both} of {len(board['games'])} games"
+    )
+    a = c.http.get("/api/account").json()
+    r.check(part, "Starts in the paper account", a["kind"] == "paper" and a["ready"], a["kind"])
+
+    demo = Config(config.base, AccountKind.DEMO)
+    k = venues(demo)[Venue.KALSHI]
+    quotes = [q for q in k.open_quotes(League.NBA) if q.ask]
+    r.check(part, "Reads Kalshi's demo exchange", bool(quotes), f"{len(quotes)} NBA contracts with an ask")
+    svc = build_service(demo)
+    try:
+        svc.activate(svc._store.create(halftime_spec(), "x", int(time.time())))
+        refused = ""
+    except NotAllowed as e:
+        refused = str(e)
+    r.check(part, "Demo refuses to start without a key", "no API key" in refused, refused)
+
+    pem = Ed25519PrivateKey.generate().private_bytes(
+        serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()
+    )
+    try:
+        KalshiOrders(DEMO, "not-registered", pem).cash()
+        answer = "accepted"
+    except SourceUnavailable as e:
+        answer = str(e)
+    r.check(part, "Kalshi's demo exchange refuses an unknown key", "401" in answer, answer)
+
+    cmd = [
+        sys.executable,
+        "-m",
+        daemon.MODULE,
+        "--account",
+        "live",
+        "unlock",
+        "--per-order",
+        "5",
+        "--per-day",
+        "20",
+    ]
+    p = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True, check=False)
+    locked = p.returncode != 0 and not Config(config.base, AccountKind.LIVE).permit.exists()
+    r.check(part, "A script can't unlock real money", locked, p.stderr.strip())
+
+
 def main() -> int:
     home = Path(tempfile.mkdtemp(prefix="se-acceptance-"))
     os.environ["SE_HOME"] = str(home)
@@ -470,7 +525,7 @@ def main() -> int:
                 body = e.response.text if isinstance(e, httpx.HTTPStatusError) else ""
                 report.check(name, "Ran to the end", False, f"{e!r} {body}")
 
-        with ThreadPoolExecutor(7) as pool:
+        with ThreadPoolExecutor(8) as pool:
             pool.submit(part, "1 Price", lambda c: price_and_edit(report, c))
             pool.submit(part, "2 Momentum", lambda c: momentum(report, c))
             pool.submit(part, "3 Event", lambda c: event(report, c))
@@ -478,6 +533,7 @@ def main() -> int:
             pool.submit(part, "Testing", lambda c: self_repair(report, c))
             pool.submit(part, "Both venues", lambda c: polymarket(report, c))
             pool.submit(part, "Management", lambda c: manage(report, c, config))
+            pool.submit(part, "Accounts", lambda c: accounts(report, c, config))
     finally:
         daemon.stop(config)
         server.terminate()

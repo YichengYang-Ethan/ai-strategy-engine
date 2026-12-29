@@ -40,6 +40,13 @@ def test_team_must_have_a_market_on_the_chosen_venue():
     assert "on polymarket" in model.prompts[1]
 
 
+def test_an_account_without_a_venue_does_not_accept_a_strategy_for_it():
+    whole_league = {"venue": "polymarket", "team": None}
+    model = Scripted(reply(whole_league), reply())
+    respond(model, [("user", "x")], None, {Venue.KALSHI: TEAMS[Venue.KALSHI]})
+    assert "can only trade on kalshi" in model.prompts[1]
+
+
 def test_gives_up_instead_of_guessing():
     with pytest.raises(DraftingError):
         respond(Scripted("{}", "{}", "{}"), [("user", "x")], None, TEAMS)

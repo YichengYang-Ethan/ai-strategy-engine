@@ -10,7 +10,7 @@ from pathlib import Path
 from ..domain.calendar import trading_day
 from ..domain.fills import Fill
 from ..domain.market import Quote
-from ..domain.records import Event, Mark, Position, Strategy, StrategyStatus, Version
+from ..domain.records import Event, Heartbeat, Mark, Position, Strategy, StrategyStatus, Ticket, Version
 from ..domain.strategy import StrategySpec
 
 D = Decimal
@@ -41,6 +41,13 @@ MIGRATIONS = [
     CREATE INDEX events_by_strategy ON events(strategy_id);
     """,
     "CREATE TABLE marks(market_id TEXT PRIMARY KEY, ts INTEGER NOT NULL, bid TEXT)",
+    """
+    CREATE TABLE tickets(
+      id TEXT PRIMARY KEY, strategy_id INTEGER NOT NULL, version INTEGER NOT NULL, market_id TEXT NOT NULL,
+      side TEXT NOT NULL, qty INTEGER NOT NULL, limit_price TEXT NOT NULL, ts INTEGER NOT NULL, why TEXT NOT NULL,
+      UNIQUE(strategy_id, market_id));
+    CREATE TABLE heartbeat(id INTEGER PRIMARY KEY CHECK(id=1), ts INTEGER NOT NULL, markets INTEGER NOT NULL)
+    """,
 ]
 
 
@@ -127,7 +134,9 @@ class SqliteStore:
         sql = "SELECT * FROM positions WHERE strategy_id=? AND (closed_at IS NULL OR NOT ?) ORDER BY id"
         return [_position(r) for r in self._db.execute(sql, (sid, open_only))]
 
-    def record_entry(self, sid: int, version: int, quote: Quote, fill: Fill, why: str) -> bool:
+    def record_entry(
+        self, sid: int, version: int, quote: Quote, fill: Fill, why: str, ticket: str | None = None
+    ) -> bool:
         """False if this strategy already holds the market. The unique index decides, not a prior check."""
         m, now = quote.market, quote.ts
         sql = "SELECT COUNT(*) FROM positions WHERE strategy_id=? AND market_id=?"
@@ -143,11 +152,14 @@ class SqliteStore:
                 self._order(f"{sid}:{m.id}:entry:{nth}", int(cur.lastrowid or 0), "buy", fill, now, why)
                 text = f"{fill.qty} {m.id} at {fill.avg:.4f}, fee ${fill.fee}. {why}"
                 self._log(sid, now, "bought", text)
+                self._db.execute("DELETE FROM tickets WHERE id=?", (ticket,))
         except sqlite3.IntegrityError:
             return False
         return True
 
-    def record_exit(self, pos: Position, fill: Fill, now: int, why: str, settled: bool = False) -> None:
+    def record_exit(
+        self, pos: Position, fill: Fill, now: int, why: str, settled: bool = False, ticket: str | None = None
+    ) -> None:
         sql = "SELECT COUNT(*) FROM orders WHERE position_id=? AND side!='buy'"
         nth = self._db.execute(sql, (pos.id,)).fetchone()[0] + 1
         left = pos.qty - fill.qty
@@ -160,6 +172,34 @@ class SqliteStore:
             self._order(f"{pos.id}:exit:{nth}", pos.id, "settle" if settled else "sell", fill, now, why)
             text = f"{fill.qty} {pos.market_id} at {fill.avg:.4f}, fee ${fill.fee}. {why}"
             self._log(pos.strategy_id, now, "settled" if settled else "sold", text)
+            self._db.execute("DELETE FROM tickets WHERE id=?", (ticket,))
+
+    # orders on their way to an exchange
+    def add_ticket(self, t: Ticket) -> None:
+        row = (t.id, t.strategy_id, t.version, t.market_id, t.side, t.qty, str(t.limit), t.ts, t.why)
+        with self._db:
+            self._db.execute("INSERT INTO tickets VALUES(?,?,?,?,?,?,?,?,?)", row)
+
+    def open_ticket(self, sid: int, market_id: str) -> Ticket | None:
+        return next(
+            (t for t in self.open_tickets() if (t.strategy_id, t.market_id) == (sid, market_id)), None
+        )
+
+    def open_tickets(self) -> Sequence[Ticket]:
+        rows = self._db.execute("SELECT * FROM tickets ORDER BY ts").fetchall()
+        return [_ticket(r) for r in rows]
+
+    def drop_ticket(self, tid: str) -> None:
+        with self._db:
+            self._db.execute("DELETE FROM tickets WHERE id=?", (tid,))
+
+    def beat(self, beat: Heartbeat) -> None:
+        with self._db:
+            self._db.execute("INSERT OR REPLACE INTO heartbeat VALUES(1,?,?)", (beat.ts, beat.markets))
+
+    def heartbeat(self) -> Heartbeat | None:
+        r = self._db.execute("SELECT ts, markets FROM heartbeat").fetchone()
+        return Heartbeat(r["ts"], r["markets"]) if r else None
 
     def _order(self, oid: str, pid: int, side: str, fill: Fill, now: int, why: str) -> None:
         row = (oid, pid, side, fill.qty, str(fill.notional), str(fill.fee), now, why)
@@ -213,6 +253,20 @@ class SqliteStore:
 
 def _strategy(r: sqlite3.Row) -> Strategy:
     return Strategy(r["id"], StrategyStatus(r["status"]), r["live_version"], r["pinned_event"], r["reason"])
+
+
+def _ticket(r: sqlite3.Row) -> Ticket:
+    return Ticket(
+        id=r["id"],
+        strategy_id=r["strategy_id"],
+        version=r["version"],
+        market_id=r["market_id"],
+        side=r["side"],
+        qty=r["qty"],
+        limit=D(r["limit_price"]),
+        ts=r["ts"],
+        why=r["why"],
+    )
 
 
 def _position(r: sqlite3.Row) -> Position:
