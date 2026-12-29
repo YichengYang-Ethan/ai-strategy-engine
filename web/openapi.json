@@ -1,0 +1,882 @@
+{
+ "openapi": "3.1.0",
+ "info": {
+  "title": "AI Strategy Engine",
+  "version": "0.1.0"
+ },
+ "paths": {
+  "/api/strategies": {
+   "get": {
+    "summary": "Strategies",
+    "operationId": "strategies_api_strategies_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/StrategyView"
+         },
+         "type": "array",
+         "title": "Response Strategies Api Strategies Get"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/strategies/{sid}": {
+   "get": {
+    "summary": "Strategy",
+    "operationId": "strategy_api_strategies__sid__get",
+    "parameters": [
+     {
+      "name": "sid",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "title": "Sid"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/StrategyDetail"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/chat": {
+   "post": {
+    "summary": "Chat",
+    "operationId": "chat_api_chat_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ChatRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ReplyView"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/strategies/{sid}/preview": {
+   "post": {
+    "summary": "Preview",
+    "operationId": "preview_api_strategies__sid__preview_post",
+    "parameters": [
+     {
+      "name": "sid",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "title": "Sid"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PreviewView"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/strategies/{sid}/backtest": {
+   "post": {
+    "summary": "Backtest",
+    "operationId": "backtest_api_strategies__sid__backtest_post",
+    "parameters": [
+     {
+      "name": "sid",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "title": "Sid"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/BacktestView"
+         },
+         "title": "Response Backtest Api Strategies  Sid  Backtest Post"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/strategies/{sid}/activate": {
+   "post": {
+    "summary": "Activate",
+    "description": "The caller names the version it showed, so nobody approves a draft they have not seen.",
+    "operationId": "activate_api_strategies__sid__activate_post",
+    "parameters": [
+     {
+      "name": "sid",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "title": "Sid"
+      }
+     },
+     {
+      "name": "version",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "title": "Version"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/StrategyDetail"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/strategies/{sid}/{action}": {
+   "post": {
+    "summary": "Switch",
+    "operationId": "switch_api_strategies__sid___action__post",
+    "parameters": [
+     {
+      "name": "sid",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "title": "Sid"
+      }
+     },
+     {
+      "name": "action",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "enum": [
+        "pause",
+        "resume"
+       ],
+       "type": "string",
+       "title": "Action"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/StrategyDetail"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/worker": {
+   "get": {
+    "summary": "Worker",
+    "operationId": "worker_api_worker_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/WorkerView"
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ "components": {
+  "schemas": {
+   "BacktestView": {
+    "properties": {
+     "version": {
+      "type": "integer",
+      "title": "Version"
+     },
+     "games": {
+      "type": "integer",
+      "title": "Games"
+     },
+     "quotes": {
+      "type": "integer",
+      "title": "Quotes"
+     },
+     "trades": {
+      "items": {
+       "$ref": "#/components/schemas/PositionView"
+      },
+      "type": "array",
+      "title": "Trades"
+     },
+     "winners": {
+      "type": "integer",
+      "title": "Winners"
+     },
+     "pnl": {
+      "type": "number",
+      "title": "Pnl"
+     },
+     "notes": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Notes"
+     },
+     "explanation": {
+      "type": "string",
+      "title": "Explanation"
+     }
+    },
+    "type": "object",
+    "required": [
+     "version",
+     "games",
+     "quotes",
+     "trades",
+     "winners",
+     "pnl",
+     "notes",
+     "explanation"
+    ],
+    "title": "BacktestView"
+   },
+   "ChatRequest": {
+    "properties": {
+     "turns": {
+      "items": {
+       "$ref": "#/components/schemas/Said"
+      },
+      "type": "array",
+      "maxItems": 50,
+      "minItems": 1,
+      "title": "Turns"
+     },
+     "strategy_id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Strategy Id"
+     }
+    },
+    "type": "object",
+    "required": [
+     "turns"
+    ],
+    "title": "ChatRequest"
+   },
+   "EventView": {
+    "properties": {
+     "ts": {
+      "type": "integer",
+      "title": "Ts"
+     },
+     "kind": {
+      "type": "string",
+      "title": "Kind"
+     },
+     "detail": {
+      "type": "string",
+      "title": "Detail"
+     }
+    },
+    "type": "object",
+    "required": [
+     "ts",
+     "kind",
+     "detail"
+    ],
+    "title": "EventView"
+   },
+   "HTTPValidationError": {
+    "properties": {
+     "detail": {
+      "items": {
+       "$ref": "#/components/schemas/ValidationError"
+      },
+      "type": "array",
+      "title": "Detail"
+     }
+    },
+    "type": "object",
+    "title": "HTTPValidationError"
+   },
+   "PositionView": {
+    "properties": {
+     "market": {
+      "type": "string",
+      "title": "Market"
+     },
+     "open": {
+      "type": "boolean",
+      "title": "Open"
+     },
+     "contracts": {
+      "type": "integer",
+      "title": "Contracts"
+     },
+     "entry_price": {
+      "type": "number",
+      "title": "Entry Price"
+     },
+     "cost": {
+      "type": "number",
+      "title": "Cost"
+     },
+     "pnl": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Pnl"
+     },
+     "bid": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Bid"
+     },
+     "bid_at": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Bid At"
+     },
+     "opened_at": {
+      "type": "integer",
+      "title": "Opened At"
+     },
+     "closed_at": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Closed At"
+     },
+     "entry_reason": {
+      "type": "string",
+      "title": "Entry Reason"
+     },
+     "exit_reason": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Exit Reason"
+     }
+    },
+    "type": "object",
+    "required": [
+     "market",
+     "open",
+     "contracts",
+     "entry_price",
+     "cost",
+     "pnl",
+     "bid",
+     "bid_at",
+     "opened_at",
+     "closed_at",
+     "entry_reason",
+     "exit_reason"
+    ],
+    "title": "PositionView"
+   },
+   "PreviewView": {
+    "properties": {
+     "markets": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Markets"
+     },
+     "sources": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Sources"
+     },
+     "would_buy": {
+      "items": {
+       "$ref": "#/components/schemas/PositionView"
+      },
+      "type": "array",
+      "title": "Would Buy"
+     },
+     "needs_live_history": {
+      "type": "boolean",
+      "title": "Needs Live History"
+     }
+    },
+    "type": "object",
+    "required": [
+     "markets",
+     "sources",
+     "would_buy",
+     "needs_live_history"
+    ],
+    "title": "PreviewView"
+   },
+   "ReplyView": {
+    "properties": {
+     "strategy_id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Strategy Id"
+     },
+     "action": {
+      "type": "string",
+      "title": "Action"
+     },
+     "message": {
+      "type": "string",
+      "title": "Message"
+     },
+     "questions": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Questions"
+     },
+     "assumptions": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Assumptions"
+     }
+    },
+    "type": "object",
+    "required": [
+     "strategy_id",
+     "action",
+     "message",
+     "questions",
+     "assumptions"
+    ],
+    "title": "ReplyView"
+   },
+   "Row": {
+    "properties": {
+     "label": {
+      "type": "string",
+      "title": "Label"
+     },
+     "text": {
+      "type": "string",
+      "title": "Text"
+     }
+    },
+    "type": "object",
+    "required": [
+     "label",
+     "text"
+    ],
+    "title": "Row"
+   },
+   "Said": {
+    "properties": {
+     "who": {
+      "type": "string",
+      "enum": [
+       "user",
+       "agent"
+      ],
+      "title": "Who"
+     },
+     "text": {
+      "type": "string",
+      "maxLength": 4000,
+      "title": "Text"
+     }
+    },
+    "type": "object",
+    "required": [
+     "who",
+     "text"
+    ],
+    "title": "Said"
+   },
+   "SpecView": {
+    "properties": {
+     "version": {
+      "type": "integer",
+      "title": "Version"
+     },
+     "name": {
+      "type": "string",
+      "title": "Name"
+     },
+     "rows": {
+      "items": {
+       "$ref": "#/components/schemas/Row"
+      },
+      "type": "array",
+      "title": "Rows"
+     }
+    },
+    "type": "object",
+    "required": [
+     "version",
+     "name",
+     "rows"
+    ],
+    "title": "SpecView"
+   },
+   "StrategyDetail": {
+    "properties": {
+     "summary": {
+      "$ref": "#/components/schemas/StrategyView"
+     },
+     "live": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/SpecView"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "draft": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/SpecView"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "positions": {
+      "items": {
+       "$ref": "#/components/schemas/PositionView"
+      },
+      "type": "array",
+      "title": "Positions"
+     },
+     "events": {
+      "items": {
+       "$ref": "#/components/schemas/EventView"
+      },
+      "type": "array",
+      "title": "Events"
+     }
+    },
+    "type": "object",
+    "required": [
+     "summary",
+     "live",
+     "draft",
+     "positions",
+     "events"
+    ],
+    "title": "StrategyDetail"
+   },
+   "StrategyStatus": {
+    "type": "string",
+    "enum": [
+     "draft",
+     "active",
+     "paused"
+    ],
+    "title": "StrategyStatus"
+   },
+   "StrategyView": {
+    "properties": {
+     "id": {
+      "type": "integer",
+      "title": "Id"
+     },
+     "name": {
+      "type": "string",
+      "title": "Name"
+     },
+     "venue": {
+      "type": "string",
+      "title": "Venue"
+     },
+     "status": {
+      "$ref": "#/components/schemas/StrategyStatus"
+     },
+     "reason": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Reason"
+     },
+     "live_version": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Live Version"
+     },
+     "draft_version": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Draft Version"
+     },
+     "realized_today": {
+      "type": "number",
+      "title": "Realized Today"
+     },
+     "total_pnl": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Total Pnl"
+     },
+     "open_positions": {
+      "type": "integer",
+      "title": "Open Positions"
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "name",
+     "venue",
+     "status",
+     "reason",
+     "live_version",
+     "draft_version",
+     "realized_today",
+     "total_pnl",
+     "open_positions"
+    ],
+    "title": "StrategyView"
+   },
+   "ValidationError": {
+    "properties": {
+     "loc": {
+      "items": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "integer"
+        }
+       ]
+      },
+      "type": "array",
+      "title": "Location"
+     },
+     "msg": {
+      "type": "string",
+      "title": "Message"
+     },
+     "type": {
+      "type": "string",
+      "title": "Error Type"
+     },
+     "input": {
+      "title": "Input"
+     },
+     "ctx": {
+      "type": "object",
+      "title": "Context"
+     }
+    },
+    "type": "object",
+    "required": [
+     "loc",
+     "msg",
+     "type"
+    ],
+    "title": "ValidationError"
+   },
+   "WorkerView": {
+    "properties": {
+     "running": {
+      "type": "boolean",
+      "title": "Running"
+     }
+    },
+    "type": "object",
+    "required": [
+     "running"
+    ],
+    "title": "WorkerView"
+   }
+  }
+ }
+}

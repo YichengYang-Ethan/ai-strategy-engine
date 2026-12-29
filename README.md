@@ -10,37 +10,31 @@ Describe a trading idea in plain English. The agent turns it into a strategy you
 
 ## Try it
 
-Needs Python 3.12+, [uv](https://docs.astral.sh/uv/), and the Codex CLI signed in. Market data is public, so no account is needed on either venue.
+Needs Python 3.12+, [uv](https://docs.astral.sh/uv/), Node 22+ to build the page, and the Codex CLI signed in. Market data is public, so no account is needed on either venue.
 
 ```bash
 uv sync
-uv run se chat
+make web
+uv run se web
 ```
 
-```
-you> Buy $100 of the Lakers winning if their probability drops below 35%. Take profit at 60% and cut losses at 20%.
-     Should this apply to the Lakers' next game only or every Lakers game?
-you> every game
-     (shows the full strategy and what it assumed)
-you> /preview
-     (what it would buy right now)
-you> /backtest
-you> /activate
-you> Cut position size by half and pause trading if my daily losses exceed $50.
-     (saves version 2 as a draft, version 1 keeps running until you activate)
-```
+Open http://127.0.0.1:8321 and type an idea. The agent asks about anything unclear, writes the strategy, finds the markets it applies to, and tests it on finished games. If a limit that you never asked for kept it from trading, it changes that limit and tests again. Nothing runs until you press Activate.
 
-`/activate` starts a background worker that keeps running after the chat closes. `uv run se status` shows every strategy, and `uv run se worker stop` stops the worker.
+A background worker then checks the strategy every 5 seconds. It keeps running after the page and the server are closed. `uv run se status` shows every strategy, and `uv run se worker stop` stops the worker.
 
-## Where the five example prompts stand
+The same chat works in a terminal with `uv run se chat`.
 
-| Example | Today |
-|---|---|
-| Lakers price levels | Works end to end |
-| NBA momentum | Drafts and backtests. Not yet run live |
-| Favorite losing at halftime | Drafts, backtests, and runs in the worker. Not yet seen through a live halftime |
-| Morning NFL underdog scan | Works end to end |
-| Edit an existing strategy in chat | Works: liquidity filter, half size, daily loss limit |
+## The brief, part by part
+
+`make acceptance` runs the five example prompts and the six parts of the brief against the real model, live market data, and the real server and worker. The results, with evidence for each check, are in [docs/acceptance.md](docs/acceptance.md).
+
+| Example | Conversation, test and approval | Execution |
+|---|---|---|
+| 1. Lakers price levels | Yes | Worker, live prices |
+| 2. NBA momentum | Yes | Worker, recorded real games |
+| 3. Favorite losing at halftime | Yes | Worker, recorded real games |
+| 4. Morning NFL underdog scan | Yes | Worker, live prices |
+| 5. Edit in chat | Yes | New version replaces the old one after approval |
 
 ## Backtests
 
@@ -50,7 +44,7 @@ Settled games through 2026-12-28, after fees. They show that the rules run corre
 |---|---|---|---|---|---|
 | Lakers under 35%, exits at 60% and 20%, $100 | Kalshi | 7 | 5 | 2 | +$29.68 |
 | | Polymarket | 7 | 5 | 3 | +$330.89 |
-| NBA up 10 points in 5 minutes, exit at +5, $50 | Kalshi | 10 | 18 | 15 | -$91.62 |
+| NBA up 10 points in 5 minutes, exit at +5, $50 | Kalshi | 16 | 28 | 24 | -$75.66 |
 | | Polymarket | 10 | 20 | 13 | not reliable, see below |
 | NFL 20c to 30c, scan at 09:00 New York, $20 | Kalshi | 16 | 5 | 1 | -$36.54 |
 | | Polymarket | 16 | 6 | 1 | -$53.07 |
@@ -71,6 +65,8 @@ Prices, order books and history come from the public APIs of Kalshi and Polymark
 ## Checks
 
 ```bash
-make check   # lint, types, layers, tests. The same as CI
-make live    # reads the real APIs and compares results between the two venues
+make check        # Python: lint, types, layers, tests
+make check-web    # page: lint, tests, types, build
+make live         # reads the real APIs and compares results between the two venues
+make acceptance   # the brief, end to end. Takes about two minutes and uses the model
 ```

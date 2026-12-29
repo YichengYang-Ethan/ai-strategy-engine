@@ -3,14 +3,14 @@
 from __future__ import annotations
 
 import sqlite3
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from decimal import Decimal
 from pathlib import Path
 
 from ..domain.calendar import trading_day
 from ..domain.fills import Fill
 from ..domain.market import Quote
-from ..domain.records import Event, Position, Strategy, StrategyStatus, Version
+from ..domain.records import Event, Mark, Position, Strategy, StrategyStatus, Version
 from ..domain.strategy import StrategySpec
 
 D = Decimal
@@ -40,16 +40,20 @@ MIGRATIONS = [
       ts INTEGER NOT NULL, strategy_id INTEGER NOT NULL, kind TEXT NOT NULL, detail TEXT NOT NULL);
     CREATE INDEX events_by_strategy ON events(strategy_id);
     """,
+    "CREATE TABLE marks(market_id TEXT PRIMARY KEY, ts INTEGER NOT NULL, bid TEXT)",
 ]
 
 
 class SqliteStore:
     def __init__(self, path: Path | str = ":memory:"):
-        self._db = sqlite3.connect(str(path), timeout=10)
+        # The web server may open, use and close one store on different threads, one after another. Never two at once.
+        self._db = sqlite3.connect(str(path), timeout=10, check_same_thread=False)
         self._db.row_factory = sqlite3.Row
         self._db.execute("PRAGMA foreign_keys=ON")
-        if str(path) != ":memory:":
-            self._db.execute("PRAGMA journal_mode=WAL")  # the chat reads while the worker writes
+        # WAL lets the chat read while the worker writes. Switching to it fails at once if another connection is
+        # open, whatever the timeout, so do it only when it is needed.
+        if str(path) != ":memory:" and self._db.execute("PRAGMA journal_mode").fetchone()[0] != "wal":
+            self._db.execute("PRAGMA journal_mode=WAL")
         self._migrate()
 
     def _migrate(self) -> None:
@@ -177,6 +181,21 @@ class SqliteStore:
     def scanned(self, sid: int, day: str, market_id: str) -> bool:
         sql = "SELECT 1 FROM scans WHERE strategy_id=? AND day=? AND market_id=?"
         return self._db.execute(sql, (sid, day, market_id)).fetchone() is not None
+
+    # latest quotes of held markets
+    def save_marks(self, marks: Sequence[Mark]) -> None:
+        rows = [(m.market_id, m.ts, None if m.bid is None else str(m.bid)) for m in marks]
+        with self._db:
+            self._db.executemany("INSERT OR REPLACE INTO marks VALUES(?,?,?)", rows)
+
+    def marks(self) -> Mapping[str, Mark]:
+        rows = self._db.execute("SELECT * FROM marks")
+        return {
+            r["market_id"]: Mark(r["market_id"], r["ts"], D(r["bid"]) if r["bid"] else None) for r in rows
+        }
+
+    def close(self) -> None:
+        self._db.close()
 
     # event log
     def log(self, sid: int, now: int, kind: str, detail: str) -> None:

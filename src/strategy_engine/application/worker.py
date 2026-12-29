@@ -10,10 +10,10 @@ from dataclasses import dataclass
 
 from ..domain.calendar import SCAN_WINDOW, seconds_since_scan, trading_day
 from ..domain.market import League, Quote, Venue
-from ..domain.records import Position, Strategy, StrategyStatus
+from ..domain.records import Mark, Position, Strategy, StrategyStatus
 from ..domain.strategy import StrategySpec
 from ..ports import Clock, MarketData, ScoreFeed, StrategyStore
-from .engine import Engine
+from .engine import Block, Engine
 from .snapshots import Snapshots, select
 
 log = logging.getLogger(__name__)
@@ -35,6 +35,7 @@ class Worker:
     ):
         self._store, self._venues, self._clock = store, venues, clock
         self._snapshots = {v: Snapshots(data, scores) for v, data in venues.items()}
+        self._told: set[tuple[int, str, Block]] = set()
         self._engine = Engine(store, lambda q: venues[q.market.venue].book(q.market))
 
     def tick(self) -> int:
@@ -65,7 +66,10 @@ class Worker:
         by_id = {q.market.id: q for q in quotes}
         for q in quotes:
             self._engine.observe(q)
-        return sum(self._run(j, quotes, by_id, now) for j in jobs)
+        self._store.save_marks([Mark(m, now, by_id[m].bid) for m in dict.fromkeys(held)])
+        checked = sum(self._run(j, quotes, by_id, now) for j in jobs)
+        self._report_blocked(now)
+        return checked
 
     def _run(self, job: Job, quotes: list[Quote], by_id: dict[str, Quote], now: int) -> int:
         sid = job.strategy.id
@@ -77,6 +81,13 @@ class Worker:
             active = self._store.strategy(sid).status is StrategyStatus.ACTIVE
             self._engine.step(sid, job.version, job.spec, by_id[m], entries_on=active and m in wanted)
         return len(markets)
+
+    def _report_blocked(self, now: int) -> None:
+        """Tell the user once per market when the rule came true and a limit stopped the entry."""
+        for key in self._engine.blocked.keys() - self._told:
+            sid, market_id, reason = key
+            self._store.log(sid, now, "skipped", f"{market_id}: {reason}")
+            self._told.add(key)
 
     def _note_scan(self, job: Job, now: int, markets: int) -> None:
         """One log line per scan, and one if the worker was not running when it was due."""

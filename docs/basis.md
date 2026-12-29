@@ -26,7 +26,8 @@ Every numeric constant in the code has a row here, and a test checks that. The k
 | `espn.KEEP_IDLE` | 5 min | Choice | Start times rarely move |
 | `espn.KEEP_FINAL` | 1 h | Choice | Finished games don't change |
 | `espn.KEEP_FAILED` | 30 s | Choice | Don't keep asking a feed that is down |
-| Retries | 5, doubling from 0.5 s | Choice | Backing off is [AWS's advice](https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/). There is no jitter, because at most two processes ask, the chat and the worker. `Retry-After` is followed, up to 30 s. Only reads are retried |
+| `http.LONGEST_WAIT` | 8 s | Choice | Doubling stops here |
+| Retries | 8 tries, doubling from 0.5 s | Measured | 5 tries gave up after 7 seconds when four backtests and two workers ran at once, 2026-12-29. 8 tries wait up to 31 seconds. Backing off is [AWS's advice](https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/). There is no jitter, because at most three processes ask: the page, the terminal chat and the worker. `Retry-After` is followed, up to 30 s. Only reads are retried |
 | `history_cache.FORMAT` | 1 | Choice | Raise it when the cached format or the cleaning rule changes |
 
 ## Engine
@@ -43,5 +44,7 @@ Every numeric constant in the code has a row here, and a test checks that. The k
 | `backtest.CARRY` | 1 h | Choice | How old a quote may be when a scan is due |
 | `service.GAMES_ONE_TEAM` | 7 | Choice | About two weeks of one NBA team |
 | `service.GAMES_LEAGUE` | 16 | Choice | About one NFL week |
+| `service.MAX_FIXES` | 2 | Choice | A limit that two changes can't fix needs the user |
 | `drafting.REMEMBER` | 12 turns | Choice | Keeps the prompt short. The current spec is always included |
+| Page refresh | every 5 s | Choice | The worker makes one pass in that time |
 | Worker pass | every 5 s | Choice | Fast enough for minute-scale rules, and far under both venues' limits |

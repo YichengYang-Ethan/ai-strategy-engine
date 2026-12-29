@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import time
+from collections.abc import Callable
 
 from ..adapters.codex import CodexCli
 from ..adapters.espn import Espn
@@ -27,8 +28,15 @@ def venues(config: Config) -> dict[Venue, MarketData]:
 
 
 def build_service(config: Config) -> Service:
+    return service_factory(config)()
+
+
+def service_factory(config: Config) -> Callable[[], Service]:
+    """For the web server: one store per request, everything else shared."""
     config.home.mkdir(parents=True, exist_ok=True)
-    return Service(SqliteStore(config.database), venues(config), Espn(), CodexCli(), now, SqliteStore)
+    SqliteStore(config.database).close()  # create the tables once, before requests arrive side by side
+    data, scores, model = venues(config), Espn(), CodexCli()
+    return lambda: Service(SqliteStore(config.database), data, scores, model, now, SqliteStore)
 
 
 def build_worker(config: Config) -> Worker:

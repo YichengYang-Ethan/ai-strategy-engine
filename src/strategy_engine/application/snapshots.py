@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Iterable, Sequence
 from dataclasses import replace
 from decimal import Decimal
@@ -11,6 +12,7 @@ from ..domain.market import League, Quote, last_mid
 from ..domain.strategy import StrategySpec, Universe
 from ..ports import MarketData, ScoreFeed
 
+log = logging.getLogger(__name__)
 PREGAME_LOOKBACK = 6 * 3600
 RETRY_PREGAME = 300
 
@@ -29,6 +31,7 @@ def select(quotes: Iterable[Quote], u: Universe, pinned_event: str | None = None
 class Snapshots:
     def __init__(self, venue: MarketData, scores: ScoreFeed):
         self._venue, self._scores = venue, scores
+        self._states: dict[str, GameState] = {}
         self._pregame: dict[str, tuple[int, Decimal | None]] = {}  # market -> (try again at, price)
 
     def take(
@@ -45,6 +48,7 @@ class Snapshots:
         for q in quotes:
             if q.market.event_id not in games:
                 games[q.market.event_id] = self._scores.game(q.market)
+                self._note_state(q.market.event_id, games[q.market.event_id])
         want_pregame = any(s.needs_pregame for s in specs)
         out = []
         for q in quotes:
@@ -52,6 +56,14 @@ class Snapshots:
             before = self._pregame_price(q, game) if want_pregame and game else None
             out.append(replace(q, game=game, pregame=before))
         return out
+
+    def _note_state(self, event_id: str, game: Game | None) -> None:
+        """One log line when a game starts, reaches halftime, resumes or ends."""
+        if game and self._states.get(event_id) is not game.state:
+            before = self._states.get(event_id)
+            self._states[event_id] = game.state
+            if before or game.state is not GameState.PRE:
+                log.info("%s: %s -> %s %s", event_id, before or "first seen", game.state, game.scores)
 
     def _pregame_price(self, q: Quote, game: Game) -> Decimal | None:
         """Read back from the venue's history, so a worker that started mid-game still knows it."""

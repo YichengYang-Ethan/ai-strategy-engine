@@ -12,6 +12,7 @@ import httpx
 from ..ports import SourceUnavailable
 
 RETRY_ON = {429, 500, 502, 503, 504}
+LONGEST_WAIT = 8.0  # seconds between two tries
 
 
 class JsonClient:
@@ -21,7 +22,7 @@ class JsonClient:
         per_second: float,
         *,
         timeout: float = 10,
-        attempts: int = 5,
+        attempts: int = 8,
         transport: httpx.BaseTransport | None = None,
     ):
         self._http = httpx.Client(base_url=base_url, timeout=timeout, transport=transport)
@@ -56,7 +57,7 @@ class JsonClient:
                 if r.status_code not in RETRY_ON:
                     break
             if attempt + 1 < self._attempts:
-                self._back_off(max(wait, 0.5 * 2**attempt))
+                self._back_off(max(wait, min(0.5 * 2**attempt, LONGEST_WAIT)))
         raise SourceUnavailable(f"{self._http.base_url.host}{path}: {problem}")
 
 

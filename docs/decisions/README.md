@@ -12,3 +12,4 @@ One page per choice that would be expensive to reverse: what was chosen, why, an
 | [0006](0006-sqlite-worker.md) | A worker process that can be killed, with state in SQLite |
 | [0007](0007-polymarket-history.md) | How Polymarket's price history is cleaned |
 | [0008](0008-checks.md) | Checks that run on every change |
+| [0009](0009-web-chat.md) | A local web page over the same service |

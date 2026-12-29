@@ -32,7 +32,7 @@ The public docs (dated 2026-12-01) describe Strategies in Zero as Target, Condit
 
 One deliberate difference: in Zero a paused strategy stops watching. Here a pause stops new entries but keeps the stop loss and take profit on positions already open.
 
-The agent, the command line and a later web chat all call the same small set of functions (draft, backtest, activate, status, pause, resume). Those can be exposed as tools for Zero's agent. The engine is Python. The web chat will be TypeScript.
+The agent, the command line and the web chat all call the same small set of functions (draft, backtest, activate, status, pause, resume). Those can be exposed as tools for Zero's agent. The engine is Python. The web page is TypeScript.
 
 ## What the brief asks for, and how each part is judged done
 
@@ -40,14 +40,14 @@ The agent, the command line and a later web chat all call the same small set of 
 |---|---|---|
 | Strategy generation | Agent that returns questions or a spec | The five example prompts give a valid spec, a useful question, or a clear "can't do this yet" |
 | Data discovery | Market lookup on both venues, live scores | "Lakers" resolves to the right contract without the user knowing a ticker |
-| Validation and testing | Spec checks, a repair loop, a backtest | A contradictory spec is sent back to the agent with the error, and a backtest runs on settled games |
+| Validation and testing | Spec checks, a backtest, and a loop that repairs both | A contradictory spec is sent back to the agent with the error, and a backtest runs on settled games |
 | Deployment | Versioned specs, approval, background worker | A strategy keeps running after the chat closes and after a restart, with no repeated orders |
 | Autonomous execution | Order book fills, fees, risk limits, settlement | Every fill can be traced to a quote, a rule, and a spec version |
 | Conversational management | Status, edit, pause, resume | "Cut size in half and pause if I lose $50 in a day" makes a new version that needs approval |
 
 ## Order of work
 
-As of 2026-12-29, steps 1, 3 and 4 work. Step 2 has a draft and a backtest but no live run. Step 5 has a backtest and runs in the worker, but has not been through a live halftime. Step 6 works. Step 7 is next.
+As of 2026-12-29 all seven steps are built. [docs/acceptance.md](docs/acceptance.md) has the evidence. Momentum and halftime have run through the worker on recorded games, not yet on a live one.
 
 1. **Lakers price strategy, end to end.** Chat, spec, backtest, approval, worker, pause, edit.
 2. **Momentum scan.** Price change over a time window, across every open NBA market.
@@ -55,7 +55,7 @@ As of 2026-12-29, steps 1, 3 and 4 work. Step 2 has a draft and a backtest but n
 4. **Daily NFL scan.** A schedule, a price band, a daily exposure cap.
 5. **Halftime strategy.** Live scores matched to contracts, plus the pre-game price.
 6. **Second venue and a layered code base.** Polymarket next to Kalshi. Done.
-7. **Demo.** A small web chat with positions and a log, and a recorded run.
+7. **Web chat.** Strategies, chat, test results, positions and a log on one page.
 
 ## Rules the engine follows
 
@@ -74,7 +74,7 @@ As of 2026-12-29, steps 1, 3 and 4 work. Step 2 has a draft and a backtest but n
 - History has no depth, so backtests assume the order fits at the quoted price.
 - Polymarket's history is a midpoint without a spread, so its backtests are weaker evidence ([why](docs/decisions/0007-polymarket-history.md)).
 - Polymarket can delay orders during live games. The simulation fills at once.
-- A failed strategy check is repaired automatically. A bad backtest result is shown to the user, not acted on.
+- Automatic repair covers specs that fail a check and limits that keep a rule from trading. A losing backtest is shown to the user and never tuned, because tuning on a few games fits noise.
 - Kalshi moves old markets to a separate history endpoint, which is not read yet. Recent games are not affected.
 - A handful of settled games shows whether the logic works. It does not show whether the idea makes money.
 - The backtest covers the most recent settled games only, so a daily scan does not see the other games that were open on the same morning.

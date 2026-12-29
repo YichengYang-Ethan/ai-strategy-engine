@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-from collections import defaultdict, deque
+from collections import Counter, defaultdict, deque
 from collections.abc import Callable
 from decimal import Decimal
+from enum import StrEnum
 
 from ..domain.calendar import trading_day
 from ..domain.fills import Fill, buy, sell
@@ -20,12 +21,24 @@ KEEP_MIDS = 4 * 3600 + 120  # the longest price_change window, plus slack
 WINDOW_SLACK = 90  # how much older than the window a quote may be and still count
 
 
+class Block(StrEnum):
+    """Why an entry whose rule came true was not made."""
+
+    ALREADY_TRADED = "market already traded"
+    SPREAD = "spread too wide"
+    VOLUME = "24h volume too low or unknown"
+    OPEN_POSITIONS = "too many open positions"
+    DAILY_EXPOSURE = "daily exposure reached"
+    NO_FILL = "no fill within the price limit"
+
+
 class Engine:
     def __init__(self, store: StrategyStore, book_for: BookFor):
         self._store = store
         self._book_for = book_for
         self._mids: dict[str, deque[tuple[int, Decimal]]] = defaultdict(deque)
         self._bids: dict[str, Decimal] = {}
+        self.blocked: Counter[tuple[int, str, Block]] = Counter()  # entries a limit stopped
 
     def observe(self, q: Quote) -> None:
         """Remember recent midpoints. Call once per quote, before stepping strategies."""
@@ -66,13 +79,21 @@ class Engine:
         if scan and self._store.scanned(sid, day, q.market.id):
             return
         why = entry_reason(spec, q, self._move)
-        if why and q.ask is not None and self._within_limits(sid, spec, q) and (book := self._book_for(q)):
-            cap = highest_entry_price(spec, q.ask)
-            fill = buy(book, dec(spec.position_usd), cap, q.market.fee, q.market.min_order)
-            if fill:
-                self._store.record_entry(sid, version, q, fill, why)
+        if why and q.ask is not None:
+            block = self._blocked_by(sid, spec, q) or self._buy(sid, version, spec, q, q.ask, why)
+            if block and block is not Block.ALREADY_TRADED:
+                self.blocked[sid, q.market.id, block] += 1
         if scan:  # last, so a failure above leaves the scan to be tried again
             self._store.claim_scan(sid, day, q.market.id)
+
+    def _buy(
+        self, sid: int, version: int, spec: StrategySpec, q: Quote, ask: Decimal, why: str
+    ) -> Block | None:
+        book, cap = self._book_for(q), highest_entry_price(spec, ask)
+        if book and (fill := buy(book, dec(spec.position_usd), cap, q.market.fee, q.market.min_order)):
+            self._store.record_entry(sid, version, q, fill, why)
+            return None
+        return Block.NO_FILL
 
     def _move(self, q: Quote, window: int) -> Decimal | None:
         """Needs a quote from about one window ago, so a gap in the data can't look like a move."""
@@ -94,17 +115,22 @@ class Engine:
         self._store.set_status(sid, StrategyStatus.PAUSED, now, f"daily loss reached ${cap:g}")
         return True
 
-    def _within_limits(self, sid: int, spec: StrategySpec, q: Quote) -> bool:
+    def _blocked_by(self, sid: int, spec: StrategySpec, q: Quote) -> Block | None:
+        """The first limit that stops this entry, or None when it may go ahead."""
         r, day = spec.risk, trading_day(q.ts)
-        if q.bid is None or q.ask is None or q.ask - q.bid > dec(r.max_spread):
-            return False
-        if r.min_volume_24h and (q.volume_24h is None or q.volume_24h < dec(r.min_volume_24h)):
-            return False
         held = self._store.positions(sid)
         here = [p for p in held if p.market_id == q.market.id]
-        if sum(p.is_open for p in held) >= r.max_open_positions or len(here) >= r.max_entries_per_market:
-            return False
+        if len(here) >= r.max_entries_per_market:
+            return Block.ALREADY_TRADED
         if spec.schedule and any(trading_day(p.opened_at) == day for p in here):
-            return False
+            return Block.ALREADY_TRADED
+        if q.bid is None or q.ask is None or q.ask - q.bid > dec(r.max_spread):
+            return Block.SPREAD
+        if r.min_volume_24h and (q.volume_24h is None or q.volume_24h < dec(r.min_volume_24h)):
+            return Block.VOLUME
+        if sum(p.is_open for p in held) >= r.max_open_positions:
+            return Block.OPEN_POSITIONS
         cap = r.max_daily_exposure_usd
-        return not cap or self._store.spent_on(sid, day) + dec(spec.position_usd) <= dec(cap)
+        if cap and self._store.spent_on(sid, day) + dec(spec.position_usd) > dec(cap):
+            return Block.DAILY_EXPOSURE
+        return None

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
 from decimal import Decimal
@@ -38,6 +39,7 @@ class Result:
     skipped: list[str]
     volume_ignored: bool
     history_limits: str
+    blocked: dict[str, int]  # reason -> markets in which it stopped an entry
 
     @property
     def pnl(self) -> Decimal:
@@ -101,6 +103,7 @@ def run(spec: StrategySpec, data: list[Replay], store: StrategyStore, *, history
         skipped=skipped,
         volume_ignored=no_volume,
         history_limits=history_limits,
+        blocked=dict(Counter(reason.value for _, _, reason in engine.blocked)),
     )
 
 

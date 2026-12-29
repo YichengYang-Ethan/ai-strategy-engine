@@ -6,7 +6,7 @@ from collections.abc import Sequence
 
 from ..application.backtest import Result
 from ..application.drafting import Reply
-from ..application.service import Activation, Preview, Status
+from ..application.service import Activation, Preview, Round, Status
 from ..domain.records import Event
 from ..domain.rules import words
 from ..domain.strategy import Condition, HalftimeScore, PregamePrice, PriceChange, PriceLevel, StrategySpec
@@ -26,7 +26,8 @@ def condition(c: Condition) -> str:
             return f"when the team is {c.team_is}{by} at halftime"
 
 
-def strategy(s: StrategySpec) -> str:
+def strategy_rows(s: StrategySpec) -> list[tuple[str, str]]:
+    """A strategy as (label, sentence) pairs, for any interface."""
     u, ex, r = s.universe, s.exit, s.risk
     rows = [
         (
@@ -65,7 +66,11 @@ def strategy(s: StrategySpec) -> str:
         rows.append(("Limits", f"${r.max_daily_exposure_usd:g} of new positions per day"))
     if r.max_daily_loss_usd:
         rows.append(("Limits", f"pause after a ${r.max_daily_loss_usd:g} loss in a day"))
-    return "\n".join([s.name, *(f"  {label:<8} {text}" for label, text in rows)])
+    return rows
+
+
+def strategy(s: StrategySpec) -> str:
+    return "\n".join([s.name, *(f"  {label:<8} {text}" for label, text in strategy_rows(s))])
 
 
 def reply(r: Reply) -> str:
@@ -80,7 +85,10 @@ def reply(r: Reply) -> str:
 
 
 def preview(p: Preview) -> str:
-    out = [f"Looked at {p.looked_at} open market(s). {len(p.would_buy)} would be bought right now."]
+    names = ", ".join(m.id for m in p.markets[:3]) + (" and more" if len(p.markets) > 3 else "")
+    out = [f"Matches {len(p.markets)} open market(s){': ' + names if names else ''}"]
+    out += [f"  Data: {x}" for x in p.sources]
+    out.append(f"  {len(p.would_buy)} would be bought right now.")
     for x in p.would_buy:
         out.append(f"  {x.qty} {x.market_id} at {x.entry_price:.2f}, cost ${x.cost:.2f}. {x.entry_reason}")
     if p.needs_live_history:
@@ -93,16 +101,34 @@ def backtest(r: Result) -> str:
     for t in r.trades:
         out.append(f"  {t.market_id}: {t.bought} at {t.entry_price:.2f}, {t.exit_reason}, P&L ${t.pnl:+.2f}")
     out.append(f"  {len(r.trades)} trades, {r.winners} winners, total ${r.pnl:+.2f} after fees")
-    if r.skipped:
-        out.append(f"  No usable history for {', '.join(r.skipped)}")
-    if r.volume_ignored:
-        out.append("  The 24h volume limit was not applied, because history does not include it.")
-    if r.history_limits:
-        out.append(f"  {r.history_limits}")
-    out.append(
-        "  Checks the rules, not the edge: few games, and it assumes the order fits at the quoted price."
-    )
+    out += [f"  {note}" for note in backtest_notes(r)]
     return "\n".join(out)
+
+
+def backtest_notes(r: Result) -> list[str]:
+    """What the reader has to know before believing the numbers."""
+    out = []
+    if r.skipped:
+        out.append(f"No usable history for {', '.join(r.skipped)}")
+    for reason, n in r.blocked.items():
+        out.append(f"Not bought in {n} market(s): {reason}")
+    if r.volume_ignored:
+        out.append("The 24h volume limit was not applied, because history does not include it.")
+    if r.history_limits:
+        out.append(f"{r.history_limits}")
+    out.append(
+        "Checks the rules, not the edge: few games, and it assumes the order fits at the quoted price."
+    )
+    return out
+
+
+def improvement(rounds: Sequence[Round]) -> str:
+    out = []
+    for x in rounds:
+        out += [f"Version {x.version}. {backtest(x.result)}"]
+        if x.explanation:
+            out += [f"  {x.explanation}", ""]
+    return "\n".join(out).rstrip()
 
 
 def activation(a: Activation) -> str:
@@ -118,7 +144,9 @@ def status(s: Status) -> str:
         out.append(f"  Version {s.draft_version} is a draft and waits for activation")
     for p in s.positions:
         if p.is_open:
-            out.append(f"  Open   {p.qty} {p.market_id} at {p.entry_price:.2f}, cost ${p.cost:.2f}")
+            now = s.value(p)
+            worth = f", ${now:+.2f} at the last bid" if now is not None else ""
+            out.append(f"  Open   {p.qty} {p.market_id} at {p.entry_price:.2f}, cost ${p.cost:.2f}{worth}")
         else:
             out.append(f"  Closed {p.bought} {p.market_id}: P&L ${p.pnl:+.2f}, {p.exit_reason}")
     out.append(f"  Realized today ${s.realized_today:+.2f}")

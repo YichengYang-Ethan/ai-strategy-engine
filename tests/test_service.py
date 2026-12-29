@@ -1,9 +1,15 @@
+import json
+from decimal import Decimal as D
+
 import pytest
 from support import T0, FakeScores, FakeVenue, make, q
 from test_drafting import Scripted, reply
 
 from strategy_engine.adapters.sqlite_store import SqliteStore
 from strategy_engine.application.service import NotAllowed, Service
+from strategy_engine.domain.fills import Fill
+from strategy_engine.domain.market import Bar
+from strategy_engine.domain.records import Mark
 
 
 def service(venue, *answers):
@@ -41,3 +47,68 @@ def test_what_the_state_does_not_allow_is_refused():
     for action in (svc.activate, svc.pause, svc.resume):
         with pytest.raises(NotAllowed):
             action(sid)
+
+
+def fix(**kw):
+    base = dict(max_spread=None, max_slippage=None, max_open_positions=None, explanation="why")
+    return json.dumps({**base, **kw})
+
+
+def wide_market():
+    """One finished game in which the Lakers got cheap while the spread was six cents."""
+    venue = FakeVenue()
+    venue.listed_elsewhere = [q(None, None, tradable=False, payout=D(1))]
+    bid, ask = D("0.28"), D("0.34")
+    venue.bars = {"G-LAL": [Bar(T0 + 60 * i, bid, ask, bid, ask) for i in range(3)]}
+    return venue
+
+
+def test_a_draft_that_cannot_trade_is_repaired_and_waits_for_approval():
+    svc = service(wide_market(), fix(max_spread=0.06))
+    sid = svc._store.create(make(), "buy the Lakers", T0)
+    first, second = svc.improve(sid)
+    assert first.result.blocked == {"spread too wide": 1} and first.explanation == "why"
+    assert len(second.result.trades) == 1 and second.version == 2
+    assert svc.status(sid).strategy.status == "draft"
+
+
+def test_repair_stops_when_the_limit_was_the_users():
+    svc = service(wide_market(), fix())
+    sid = svc._store.create(make(), "only if the spread is under 5 cents", T0)
+    [only] = svc.improve(sid)
+    assert svc.latest(sid).number == only.version == 1
+
+
+def test_repair_gives_up_after_two_changes():
+    svc = service(wide_market(), fix(max_spread=0.051), fix(max_spread=0.052))
+    sid = svc._store.create(make(), "buy the Lakers", T0)
+    assert [r.version for r in svc.improve(sid)] == [1, 2, 3]
+
+
+def test_losing_money_is_not_repaired():
+    venue = wide_market()
+    venue.listed_elsewhere = [q(None, None, tradable=False, payout=D(0))]
+    svc = service(venue)  # a call to the model would fail, it has no answers
+    sid = svc._store.create(make(risk=dict(max_spread=0.10)), "buy the Lakers", T0)
+    [only] = svc.improve(sid)
+    assert only.result.pnl < 0
+
+
+def test_open_positions_are_valued_at_the_last_bid():
+    svc = service(FakeVenue(q(0.33, 0.34)), reply())
+    sid = svc._store.create(make(), "test", T0)
+    svc._store.record_entry(sid, 1, q(0.33, 0.34), Fill(100, D(34), D(1)), "test")
+    [p] = svc.status(sid).positions
+    assert svc.status(sid).value(p) is None
+    svc._store.save_marks([Mark("G-LAL", T0, D("0.40"))])
+    assert svc.status(sid).value(p) == D(5)
+
+
+def test_the_model_sees_real_results_when_asked_about_them():
+    svc = service(FakeVenue(q(0.33, 0.34)), reply(action="status", spec=None))
+    sid = svc._store.create(make(), "test", T0)
+    svc._store.record_entry(sid, 1, q(0.33, 0.34), Fill(100, D(34), D(1)), "ask 0.34 below 0.35")
+    svc._store.save_marks([Mark("G-LAL", T0, D("0.40"))])
+    svc.chat([("user", "how is it doing?")], sid)
+    asked = svc._model.prompts[0]
+    assert '"total_pnl": "+5.00"' in asked and "ask 0.34 below 0.35" in asked

@@ -18,7 +18,7 @@ REMEMBER = 12  # turns of the conversation the model sees
 
 
 class Reply(Strict):
-    action: Literal["draft", "clarify", "status", "pause", "resume", "unsupported"]
+    action: Literal["draft", "clarify", "status", "preview", "backtest", "pause", "resume", "unsupported"]
     message: str
     questions: list[str]
     assumptions: list[str]
@@ -37,7 +37,11 @@ Choose one action:
 - draft: you can write a complete spec. For an edit, return the whole spec with only the requested changes.
 - clarify: the answer would change what gets traded and has no safe default. Ask at most three short questions.
 - unsupported: the idea needs something the spec can't express. Say what is missing in message.
-- status, pause, resume: the user asks for that about the current strategy.
+- status: the user asks how the current strategy is doing or why it did something. Answer the question in message,
+  with numbers from "Current state" only. If the answer is not there, say so. Never guess a price or a profit.
+- preview: the user asks what it would buy now. backtest: the user asks to test it on past games. The result is shown
+  after your message, so say only that you are running it.
+- pause, resume: the user asks for that. Activation is a button the user presses. You can't do it, so say that.
 
 What the spec can express, for winner markets of NBA and NFL games on Kalshi or Polymarket:
 - Entry on a price level (the ask), a midpoint change over a window, the price just before the game, or the score at
@@ -76,13 +80,18 @@ Conventions:
 
 
 def respond(
-    model: LanguageModel, history: Sequence[Turn], current: StrategySpec | None, teams: Teams, tries: int = 3
+    model: LanguageModel,
+    history: Sequence[Turn],
+    current: StrategySpec | None,
+    teams: Teams,
+    state: str = "none",
+    tries: int = 3,
 ) -> Reply:
     """Ask the model, check the answer, and send any error back for another try."""
     chat = "\n".join(f"{who}: {text}" for who, text in history[-REMEMBER:])
     base = (
         f"{RULES}\nTeams with open markets, by venue and league (code: name):\n{json.dumps(teams)}\n\n"
-        f"Current strategy spec: {current.model_dump_json() if current else 'none'}\n\nConversation:\n{chat}\n"
+        f"Current strategy spec: {current.model_dump_json() if current else 'none'}\n\nCurrent state: {state}\n\nConversation:\n{chat}\n"
     )
     schema, prompt, problem = Reply.model_json_schema(), base, ""
     for _ in range(tries):
@@ -102,6 +111,47 @@ def respond(
     raise DraftingError(f"no valid strategy after {tries} tries: {problem}")
 
 
+class Fix(Strict):
+    """New values for limits that stopped the strategy from trading. Null keeps the current value."""
+
+    max_spread: float | None
+    max_slippage: float | None
+    max_open_positions: int | None
+    explanation: str
+
+
+FIX_RULES = """A trading strategy was tested on finished games. Its entry rule came true, but a limit stopped entries.
+Decide whether that limit should change. Do not run commands or read files.
+
+- Change a limit only if the user never gave it. If the user asked for it in any message below, keep it.
+- Change only limits that show up in the test result, by as little as is likely to be enough.
+- max_spread goes up to 0.10 and max_slippage up to 0.05. Beyond that the price is no longer the one that was tested.
+- You are fixing a rule that could not trade. Never change anything to improve profit.
+- If nothing should change, set every value to null.
+- explanation: one or two short, plain sentences for the user. Say what stopped the entries and what you changed.
+"""
+
+
+def propose_fix(
+    model: LanguageModel, spec: StrategySpec, requests: Sequence[str], findings: str
+) -> tuple[StrategySpec, str]:
+    """The spec with adjusted limits, or the same spec when nothing should change. Only limits can change."""
+    said = "\n".join(f"- {r}" for r in requests)
+    raw = model.complete(
+        f"{FIX_RULES}\nWhat the user said:\n{said}\n\nStrategy: {spec.model_dump_json()}\n\nTest result: {findings}\n",
+        Fix.model_json_schema(),
+    )
+    try:
+        fix = Fix.model_validate_json(raw)
+        limits = fix.model_dump(exclude={"explanation"}, exclude_none=True)
+        if limits.get("max_spread", 0) > 0.10 or limits.get("max_slippage", 0) > 0.05:
+            raise ValueError("limit out of range")
+        risk = {**spec.risk.model_dump(), **limits}
+        return StrategySpec.model_validate({**spec.model_dump(), "risk": risk}), fix.explanation
+    except ValueError as e:  # pydantic's errors are ValueErrors too
+        raise DraftingError(f"no usable fix: {e}") from e
+
+
 def _problem(reply: Reply, teams: Teams, current: StrategySpec | None) -> str:
     """What the schema can't check. Empty when the answer is usable."""
     if reply.action == "draft":
@@ -112,6 +162,6 @@ def _problem(reply: Reply, teams: Teams, current: StrategySpec | None) -> str:
             return f"{u.team} is not a {u.league} team with an open market on {u.venue}"
     if reply.action == "clarify" and not reply.questions:
         return "action is clarify but questions is empty"
-    if reply.action in ("status", "pause", "resume") and current is None:
+    if reply.action in ("status", "preview", "backtest", "pause", "resume") and current is None:
         return f"there is no current strategy to {reply.action}"
     return ""

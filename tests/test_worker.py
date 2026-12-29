@@ -91,3 +91,33 @@ def test_pregame_price_is_read_back_from_history_once():
     b.tick()
     [p] = b.store.positions(sid)
     assert "pre-game price 0.750" in p.entry_reason and venue.history_calls == 1
+
+
+def test_game_state_changes_are_logged_once(caplog):
+    scores = FakeScores(Game(T0 - 5000, GameState.LIVE, {"LAL": 50, "BOS": 58}))
+    b = Bench(FakeVenue(q(0.55, 0.56)), scores=scores)
+    b.activate(halftime())
+    caplog.set_level("INFO")
+    b.tick()
+    scores._game = Game(T0 - 5000, GameState.HALFTIME, {"LAL": 50, "BOS": 58})
+    b.tick()
+    b.tick()
+    assert [r.getMessage() for r in caplog.records if "->" in r.getMessage()][1:] == [
+        "G: live -> halftime {'LAL': 50, 'BOS': 58}"
+    ]
+
+
+def test_a_limit_that_stops_an_entry_is_reported_once():
+    b = Bench(FakeVenue(q(0.28, 0.34)))
+    sid = b.activate(make())
+    b.tick()
+    b.tick()
+    assert [e.detail for e in b.store.events(sid) if e.kind == "skipped"] == ["G-LAL: spread too wide"]
+
+
+def test_held_markets_are_marked_at_the_bid():
+    b = Bench(FakeVenue(q(0.33, 0.34)))
+    b.activate(make())
+    b.tick()
+    b.tick()
+    assert b.store.marks()["G-LAL"].bid == D("0.33")

@@ -64,6 +64,15 @@ class Position:
 
 
 @dataclass(frozen=True, slots=True)
+class Mark:
+    """The last quote the worker saw for a market somebody holds."""
+
+    market_id: str
+    ts: int
+    bid: Decimal | None
+
+
+@dataclass(frozen=True, slots=True)
 class Event:
     ts: int
     kind: str
