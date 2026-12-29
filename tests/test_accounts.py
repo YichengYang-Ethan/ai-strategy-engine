@@ -4,10 +4,12 @@ import sys
 from decimal import Decimal as D
 
 import pytest
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from support import T0
 
 from strategy_engine.adapters import permit_file
-from strategy_engine.adapters.kalshi_orders import DEMO, LIVE
+from strategy_engine.adapters.kalshi_orders import DEMO, LIVE, KalshiOrders
 from strategy_engine.domain.account import AccountKind, Permit
 from strategy_engine.domain.market import Venue
 from strategy_engine.interfaces import bootstrap, cli, render
@@ -87,12 +89,24 @@ def test_market_ids_read_as_games(market_id, title):
 
 def test_a_key_is_stored_where_only_the_user_can_read_it(tmp_path, monkeypatch, capsys):
     source = tmp_path / "downloaded.txt"
-    source.write_bytes(b"not a real key")
+    source.write_bytes(
+        Ed25519PrivateKey.generate().private_bytes(
+            serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()
+        )
+    )
     monkeypatch.setattr("builtins.input", lambda _: " key-id ")
+    monkeypatch.setattr(KalshiOrders, "cash", lambda _: D(100))
+    monkeypatch.setattr(KalshiOrders, "holdings", lambda _: {})
     config = Config(tmp_path, AccountKind.DEMO)
     cli.add_key(config, source)
     assert config.private_key.stat().st_mode & 0o077 == 0
     assert config.key_id.read_text() == "key-id"
-    assert "not a readable private key" in capsys.readouterr().out
+    assert "100" in capsys.readouterr().out
+
+    source.write_bytes(b"not a real key")
+    for wrong, why in ((source, "not a readable private key"), (tmp_path / "missing", "Can't open")):
+        with pytest.raises(SystemExit, match=why):
+            cli.add_key(config, wrong)
+    assert b"PRIVATE KEY" in config.private_key.read_bytes()  # the working key is still there
     with pytest.raises(SystemExit, match="needs no key"):
         cli.add_key(Config(tmp_path), source)

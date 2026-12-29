@@ -12,6 +12,7 @@ from pathlib import Path
 import uvicorn
 
 from ..adapters import permit_file
+from ..adapters.kalshi_orders import DEMO, KalshiOrders
 from ..application.drafting import DraftingError, Turn
 from ..application.service import NotAllowed, Service
 from ..domain.account import AccountKind, Permit
@@ -98,9 +99,18 @@ def add_key(config: Config, file: Path) -> None:
     """Copies the key where only this user can read it, and checks that the exchange accepts it."""
     if config.account is AccountKind.PAPER:
         sys.exit("The paper account needs no key. Use --account demo or --account live.")
-    pem = file.read_bytes()
+    try:
+        pem = file.expanduser().read_bytes()
+        KalshiOrders(DEMO, "", pem)  # only reads the key, sends nothing
+    except OSError:
+        sys.exit(f"Can't open {file}. Drag the key file from Finder into the terminal to get its path.")
+    except ValueError:
+        sys.exit(f"{file} is not a readable private key. Use the file that Kalshi let you download.")
+    key_id = input("Key ID (shown next to the key on Kalshi): ").strip()
+    if not key_id:
+        sys.exit("No Key ID given. Nothing changed.")
     config.home.mkdir(parents=True, exist_ok=True)
-    config.key_id.write_text(input("Key ID (shown next to the key on Kalshi): ").strip())
+    config.key_id.write_text(key_id)
     config.private_key.touch(mode=0o600)
     config.private_key.chmod(0o600)
     config.private_key.write_bytes(pem)

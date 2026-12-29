@@ -106,10 +106,10 @@ SE_HOME=/tmp/se-test uv run se web
 **第一次用 demo：**
 
 1. 在 https://demo.kalshi.co 注册，和正式账号分开。在账户设置里新建 API key，记下 Key ID，下载私钥文件。
-2. 运行下面的命令，按提示填 Key ID。它会把私钥存成只有自己能读，并马上查一次余额。
+2. 运行下面的命令，路径换成你下载的文件（可以从 Finder 拖进终端），按提示填 Key ID。它会把私钥存成只有自己能读，并马上查一次余额。
 
 ```bash
-uv run se --account demo add-key ~/Downloads/私钥文件名
+uv run se --account demo add-key ~/Downloads/key.txt
 ```
 
 3. 看到 `Ready` 和余额，再打开 demo 网页，启动策略。
