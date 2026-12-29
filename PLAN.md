@@ -11,12 +11,28 @@ user message
    -> agent (LLM)        asks questions, or writes a typed spec
    -> validator          rejects specs that contradict themselves or name markets that don't exist
    -> backtest           replays real Kalshi minute quotes through the same engine used live
-   -> user approval      an explicit command, never decided by the model
+   -> activate           an explicit command from the user, never decided by the model
    -> worker             background process: quotes -> engine -> simulated orders
    -> chat               status, edits, pause, resume
 ```
 
 Why a spec and not generated Python: it can be shown to the user in full, checked before it runs, compared between versions, and replayed. The cost is that an idea outside the spec can't be expressed until a new condition type is added. In that case the agent has to say so.
+
+## Fit with Kosmos Zero
+
+The public docs (dated 2026-12-01) describe Strategies in Zero as Target, Condition, Action and Timing, drafted first and then activated, paper by default. This project keeps that shape and works on what those docs list as limits or don't cover.
+
+| Zero today, per the docs | This project |
+|---|---|
+| Monitors Polymarket only | Starts with Kalshi |
+| One order per action | Entry and exits kept together as one position |
+| One named market | Can watch a team, a game, or a whole league |
+| No backtest described | Replays settled games before activation |
+| Draft in chat, then review | Same, plus edits in chat that become new versions |
+
+One deliberate difference: in Zero a paused strategy stops watching. Here a pause stops new entries but keeps the stop loss and take profit on positions already open.
+
+The agent, the command line and a later web chat all call the same small set of functions (draft, backtest, activate, status, pause, resume). Those can be exposed as tools for Zero's agent. The engine is Python. The web chat will be TypeScript.
 
 ## What the brief asks for, and how each part is judged done
 
@@ -30,6 +46,8 @@ Why a spec and not generated Python: it can be shown to the user in full, checke
 | Conversational management | Status, edit, pause, resume | "Cut size in half and pause if I lose $50 in a day" makes a new version that needs approval |
 
 ## Order of work
+
+As of 2026-12-29, step 1 works, step 2 has a draft and a backtest but no live run, and the edits in step 3 work.
 
 1. **Lakers price strategy, end to end.** Chat, spec, backtest, approval, worker, pause, edit.
 2. **Momentum scan.** Price change over a time window, across every open NBA market.
@@ -58,7 +76,7 @@ Why a spec and not generated Python: it can be shown to the user in full, checke
 
 1. When is this due, and is a live demo or a repo preferred?
 2. Is Kalshi enough for the first version, or is Polymarket needed too?
-3. Standalone, or built to fit into Kosmos Zero? Any preferred stack?
+3. Should this plug into Strategies in Zero? If so, what does a strategy look like internally?
 4. Is there a live score feed to use?
 
-Defaults until answered: Kalshi only, standalone, Python, simulated orders.
+Defaults until answered: Kalshi only, a standalone app with tool-shaped functions, simulated orders.
