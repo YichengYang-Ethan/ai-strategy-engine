@@ -26,6 +26,7 @@ CREATE TABLE IF NOT EXISTS positions(
 CREATE UNIQUE INDEX IF NOT EXISTS one_open ON positions(strategy_id, ticker) WHERE closed IS NULL;
 CREATE TABLE IF NOT EXISTS orders(
   id TEXT PRIMARY KEY, position_id INTEGER, side TEXT, qty INTEGER, notional TEXT, fee TEXT, ts INTEGER, reason TEXT);
+CREATE TABLE IF NOT EXISTS scans(strategy_id INTEGER, day TEXT, ticker TEXT, PRIMARY KEY(strategy_id, day, ticker));
 CREATE TABLE IF NOT EXISTS events(ts INTEGER, strategy_id INTEGER, kind TEXT, detail TEXT);
 """
 
@@ -71,6 +72,10 @@ class Store:
                 (version, pinned_event, sid),
             )
         self.log(now, sid, "activated", f"version {version}")
+
+    def activated_at(self, sid: int) -> int:
+        q = "SELECT approved FROM versions WHERE strategy_id=? AND version=?"
+        return self.db.execute(q, (sid, self.strategy(sid)["live_version"])).fetchone()[0]
 
     def latest(self, sid: int) -> sqlite3.Row:
         return self.db.execute(
@@ -165,6 +170,20 @@ class Store:
             "INSERT INTO orders VALUES(?,?,?,?,?,?,?,?)",
             (oid, pid, side, fill.qty, str(fill.notional), str(fill.fee), now, why),
         )
+
+    def claim_scan(self, sid: int, now: int, ticker: str) -> bool:
+        """True the first time a strategy looks at this market today."""
+        with self.db:
+            cur = self.db.execute("INSERT OR IGNORE INTO scans VALUES(?,?,?)", (sid, day(now), ticker))
+        return cur.rowcount == 1
+
+    def scanned(self, sid: int, now: int, ticker: str) -> bool:
+        q = "SELECT 1 FROM scans WHERE strategy_id=? AND day=? AND ticker=?"
+        return self.db.execute(q, (sid, day(now), ticker)).fetchone() is not None
+
+    def order_reason(self, position_id: int) -> str:
+        q = "SELECT reason FROM orders WHERE position_id=? AND side='buy'"
+        return self.db.execute(q, (position_id,)).fetchone()[0]
 
     def spent_today(self, sid: int, now: int) -> D:
         return sum((D(p["cost"]) for p in self.positions(sid) if day(p["opened"]) == day(now)), D(0))

@@ -5,6 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from decimal import ROUND_CEILING, Decimal
 
+from .scores import Game
+
 D = Decimal
 CENT = D("0.01")
 
@@ -19,6 +21,8 @@ class Quote:
     volume_24h: D | None = None
     tradable: bool = True
     settled_at: D | None = None  # 1, 0, or a scalar value once the market has a result
+    game: Game | None = None
+    pregame: D | None = None  # midpoint just before the scheduled start
 
 
 @dataclass(frozen=True)

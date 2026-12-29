@@ -24,7 +24,7 @@ def make(**over):
         risk=dict(max_open_positions=1, max_entries_per_market=1, max_spread=0.05, max_slippage=0.02),
     )
     for k, v in over.items():
-        base[k] = {**base[k], **v} if isinstance(v, dict) else v
+        base[k] = {**base.get(k, {}), **v} if isinstance(v, dict) else v
     return StrategySpec.model_validate(base)
 
 

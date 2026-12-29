@@ -9,15 +9,16 @@ import subprocess
 import sys
 from pathlib import Path
 
+import httpx
+
 from .agent import AgentError
+from .kalshi import Kalshi
 from .service import Service
 from .store import Store
 
 HOME = Path(os.environ.get("SE_HOME", Path.home() / ".ai-strategy-engine"))
 DB, PID, LOG = HOME / "state.db", HOME / "worker.pid", HOME / "worker.log"
-HELP = (
-    "Commands: /backtest /activate /status /log /pause /resume /new /quit. Anything else goes to the agent."
-)
+HELP = "Commands: /preview /backtest /activate /status /log /pause /resume /new /quit. Anything else goes to the agent."
 
 
 def worker_pid() -> int | None:
@@ -58,6 +59,8 @@ def command(svc: Service, sid: int | None, line: str) -> str:
         return HELP
     if sid is None:
         return "No strategy yet. Describe one first."
+    if line == "/preview":
+        return svc.preview(sid)
     if line == "/backtest":
         return svc.backtest(sid).text()
     if line == "/activate":
@@ -96,11 +99,16 @@ def chat(svc: Service, sid: int | None) -> None:
             text = [reply.message, *(f"  {i}. {q}" for i, q in enumerate(reply.questions, 1))]
             if reply.action == "draft":
                 text += ["", reply.spec.describe(), *(f"  Assumed  {a}" for a in reply.assumptions)]
-                text += ["", "This is a draft. /backtest to test it, /activate to start it in simulation."]
+                text += [
+                    "",
+                    "This is a draft. /preview shows what it would buy now, /backtest tests it, /activate starts it in simulation.",
+                ]
             if reply.action in ("status", "pause", "resume"):
                 text.append(svc.status(sid))
             print("\n".join(text))
             history.append(("agent", "\n".join(text)))
+        except httpx.HTTPError as e:
+            print(f"Market data is not available right now, try again in a moment: {e}")
         except (AgentError, ValueError) as e:
             print(f"Could not do that: {e}")
 
@@ -119,7 +127,7 @@ def main() -> None:
 
             return run(str(DB))
         return print(start_worker() if a.do == "start" else stop_worker())
-    svc = Service(Store(str(DB)))
+    svc = Service(Store(str(DB)), Kalshi(cache=HOME / "candles"))
     if a.cmd == "status":
         for s in svc.store.strategies():
             print(svc.status(s["id"]))

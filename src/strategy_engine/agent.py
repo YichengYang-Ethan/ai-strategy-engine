@@ -38,9 +38,13 @@ Choose one action:
 - unsupported: the idea needs something the spec can't express. Say what is missing in message.
 - status, pause, resume: the user asks for that about the current strategy.
 
-What the spec can express: winner markets for NBA and NFL games on Kalshi. Entries on a price level (the ask) or on
-a midpoint change over a window. Exits on price, points gained, or time. The limits in the risk object.
-Not supported yet: live scores or halftime, news, pre-game price, daily schedules, season or title markets, selling NO.
+What the spec can express, for winner markets of NBA and NFL games on Kalshi:
+- Entry on a price level (the ask), a midpoint change over a window, the price just before the game, or the score at
+  halftime. The halftime score is about the team the contract is for.
+- A daily or weekly scan at a set time, or watching all the time (schedule null).
+- Only games that have not started, optionally within some hours of the start.
+- Exits on price, points gained, or time, and the limits in the risk object.
+Not supported yet: scores at any time other than halftime, news, injuries, season or title markets, selling NO.
 Never approximate an unsupported condition with a different one.
 
 Conventions:
@@ -54,6 +58,13 @@ Conventions:
   max_slippage 0.02. Leave the other limits null.
 - Do not add an exit the user did not ask for. If there is no stop loss, say so in assumptions.
 - "Low liquidity" with no number: use min_volume_24h 1000 and say so in assumptions.
+- "Between 20 and 30 cents" is two price levels, at_least 0.20 and at_most 0.30.
+- A favorite costs more than 0.50 and an underdog less. Add a level for it only if the user's numbers don't imply it.
+- "Before the game" means pregame_price, never the current price. min_margin is null unless the user gives a margin.
+- schedule.time is New York time. Convert other zones. "Every morning" with no time is 09:00, say so in assumptions.
+- A scan for "upcoming" games sets only_before_start. Leave starts_within_hours null unless the user gives a horizon.
+- For a schedule on a whole league use max_open_positions 20. If the limits allow fewer markets than match, games
+  that start soonest go first. Say so in assumptions, and say that the same market is bought once, not every day.
 - Halving size halves position_usd.
 - questions is empty unless action is clarify. spec is null unless action is draft.
 - Write message in plain, short English.

@@ -47,7 +47,7 @@ The agent, the command line and a later web chat all call the same small set of 
 
 ## Order of work
 
-As of 2026-12-29, step 1 works, step 2 has a draft and a backtest but no live run, and the edits in step 3 work.
+As of 2026-12-29, steps 1, 3 and 4 work. Step 2 has a draft and a backtest but no live run. Step 5 has a backtest and runs in the worker, but has not been through a live halftime. Step 6 is next.
 
 1. **Lakers price strategy, end to end.** Chat, spec, backtest, approval, worker, pause, edit.
 2. **Momentum scan.** Price change over a time window, across every open NBA market.
@@ -61,6 +61,8 @@ As of 2026-12-29, step 1 works, step 2 has a draft and a backtest but no live ru
 - Buy at the ask and sell at the bid. Never fill at the midpoint or the last trade.
 - Live fills walk the visible order book, so a large order can fill partly or not at all.
 - Backtests act on one minute's quote and fill on the next one.
+- A daily scan looks at each market once, within 30 minutes of its time. If the worker was down, the scan is skipped and logged.
+- The pre-game price is the last Kalshi midpoint before the scheduled start, read from history, so a restart mid-game does not lose it.
 - Fees use Kalshi's quadratic taker formula.
 - A pause stops new entries. Open positions still follow their exits.
 - An order and its position are saved in one transaction with a fixed order id, so a restart can't repeat it.
@@ -70,6 +72,8 @@ As of 2026-12-29, step 1 works, step 2 has a draft and a backtest but no live ru
 
 - Kalshi's history has minute quotes but no depth, so backtests assume the order fits at the quoted price.
 - A handful of settled games shows whether the logic works. It does not show whether the idea makes money.
+- The backtest covers the most recent settled games only, so a daily scan does not see the other games that were open on the same morning.
+- Live scores come from an undocumented ESPN endpoint and can lag. The halftime rule is only checked against finished games so far.
 - Quotes are polled over REST. A websocket feed is a later step.
 
 ## Open questions for Kosmos

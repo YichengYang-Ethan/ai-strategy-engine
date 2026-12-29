@@ -21,6 +21,9 @@ packages = ["src/strategy_engine"]
 [tool.ruff]
 line-length = 110
 
+[tool.pytest.ini_options]
+pythonpath = ["tests"]
+
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP"]
 ignore = ["B008", "E501"]

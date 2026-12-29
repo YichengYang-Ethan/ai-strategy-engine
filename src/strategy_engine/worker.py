@@ -7,10 +7,11 @@ import signal
 import time
 
 from .broker import Book, Quote
-from .engine import Engine
-from .kalshi import Kalshi, quote, select
+from .engine import SCAN_WINDOW, Engine, since_scan
+from .feed import Feed
+from .kalshi import Kalshi, select
 from .spec import SERIES
-from .store import Store
+from .store import Store, day
 
 log = logging.getLogger("worker")
 
@@ -18,6 +19,7 @@ log = logging.getLogger("worker")
 class Worker:
     def __init__(self, store: Store, kalshi: Kalshi):
         self.store, self.k = store, kalshi
+        self.feed = Feed(kalshi)
         self.engines: dict[str, Engine] = {}
 
     def engine(self, league: str) -> Engine:
@@ -28,6 +30,20 @@ class Worker:
     def _book(self, q: Quote) -> Book | None:
         """Fetched at the moment of the order, so the fill uses the book and not the signal quote."""
         return self.k.book(q.ticker)
+
+    def _note_scan(self, s, spec, now: int, markets: int) -> None:
+        """One log line per scan, and one if the worker was not running when it was due."""
+        late = since_scan(spec.schedule, now)
+        if late is None or late < 0 or self.store.activated_at(s["id"]) > now - late + SCAN_WINDOW:
+            return
+        if self.store.claim_scan(s["id"], now, "*"):
+            ran = late < SCAN_WINDOW
+            text = (
+                f"{day(now)}, {markets} open markets"
+                if ran
+                else f"{day(now)}, worker was not running in time"
+            )
+            self.store.log(now, s["id"], "scan" if ran else "scan missed", text)
 
     def tick(self) -> int:
         """One pass over every strategy that is active or still holds something."""
@@ -47,11 +63,13 @@ class Worker:
                     if p["ticker"] not in markets:
                         markets[p["ticker"]] = self.k.market(p["ticker"])
             now = int(time.time())
-            quotes = {t: quote(m, now) for t, m in markets.items()}
+            quotes = self.feed.quotes(league, [spec for _, spec, _ in mine], markets, now)
             for q in quotes.values():
                 engine.observe(q)
             for s, spec, held in mine:
                 want = [m["ticker"] for m in select(list(markets.values()), spec.universe, s["pinned_event"])]
+                if spec.schedule and s["status"] == "active":
+                    self._note_scan(s, spec, now, len(want))
                 for t in dict.fromkeys([p["ticker"] for p in held] + want):
                     entries_on = t in want and self.store.strategy(s["id"])["status"] == "active"
                     engine.step(s["id"], s["live_version"], spec, quotes[t], entries_on)

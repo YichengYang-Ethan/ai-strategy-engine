@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import json
 import threading
 import time
 from datetime import datetime
 from decimal import Decimal
+from pathlib import Path
 
 import httpx
 
@@ -27,8 +29,9 @@ def _price(x: str | None) -> D | None:
 
 
 class Kalshi:
-    def __init__(self, client: httpx.Client | None = None, per_second: float = 8):
+    def __init__(self, client: httpx.Client | None = None, per_second: float = 6, cache: Path | None = None):
         self.http = client or httpx.Client(base_url=BASE, timeout=10)
+        self.cache = cache  # finished markets never change, so their history is kept on disk
         self.gap, self.next_at, self.lock = 1 / per_second, 0.0, threading.Lock()
 
     def _wait_turn(self) -> None:
@@ -45,7 +48,8 @@ class Kalshi:
             r = self.http.get(path, params=params)
             if r.status_code != 429 and r.status_code < 500:
                 break
-            time.sleep(0.5 * 2**attempt)
+            with self.lock:  # every thread backs off, not only the one that was refused
+                self.next_at = max(self.next_at, time.monotonic() + 0.5 * 2**attempt)
         r.raise_for_status()
         return r.json()
 
@@ -72,6 +76,19 @@ class Kalshi:
         asks = sorted((1 - D(p), D(s)) for p, s in b.get("no_dollars") or [])
         return Book(bids, asks)
 
+    def finished_candles(self, league: str, m: dict) -> list[dict]:
+        """Full minute history of a settled market."""
+        file = self.cache / f"{m['ticker']}.json" if self.cache else None
+        if file and file.exists():
+            return json.loads(file.read_text())
+        rows = self.candles(league, m["ticker"], _ts(m["open_time"]), _ts(m["close_time"]))
+        if file:
+            self.cache.mkdir(parents=True, exist_ok=True)
+            part = file.with_suffix(".part")
+            part.write_text(json.dumps(rows))
+            part.replace(file)
+        return rows
+
     def candles(self, league: str, ticker: str, start: int, end: int) -> list[dict]:
         out, step = [], 4000 * 60
         for s in range(start, end, step):
@@ -84,8 +101,12 @@ class Kalshi:
         return out
 
 
+def code(ticker: str) -> str:
+    return ticker.rsplit("-", 1)[1]
+
+
 def team_of(m: dict) -> str:
-    return m["ticker"].rsplit("-", 1)[1]
+    return code(m["ticker"])
 
 
 def quote(m: dict, now: int) -> Quote:
@@ -116,7 +137,7 @@ def select(markets: list[dict], u: Universe, pinned_event: str | None = None) ->
         markets = [m for m in markets if m["event_ticker"] == pinned_event]
     if u.team:
         markets = [m for m in markets if team_of(m) == u.team]
-    markets = sorted(markets, key=lambda m: m["occurrence_datetime"])
+    markets = sorted(markets, key=lambda m: (m["occurrence_datetime"], m["ticker"]))
     if u.scope == "next_game" and not pinned_event and markets:
         first = markets[0]["event_ticker"]
         markets = [m for m in markets if m["event_ticker"] == first]

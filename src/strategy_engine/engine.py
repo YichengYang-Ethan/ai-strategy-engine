@@ -4,18 +4,34 @@ from __future__ import annotations
 
 from collections import defaultdict, deque
 from collections.abc import Callable
+from datetime import datetime
 from decimal import Decimal
 
 from .broker import Book, Fill, Quote, buy, sell
-from .spec import StrategySpec
-from .store import Store
+from .kalshi import code
+from .spec import DAYS, Schedule, StrategySpec
+from .store import DAY_ZONE, Store, day
 
 D = Decimal
+SCAN_WINDOW = 30 * 60  # a scan that could not run within this long is skipped for the day
 BookFn = Callable[[Quote], Book | None]
 
 
 def dec(x: float) -> D:
     return D(str(x))
+
+
+def compare(x: D, op: str, value: D) -> bool:
+    return {"below": x < value, "above": x > value, "at_least": x >= value, "at_most": x <= value}[op]
+
+
+def since_scan(s: Schedule, ts: int) -> int | None:
+    """Seconds since today's scan time, or None on a day without a scan. Negative means it is still ahead."""
+    t = datetime.fromtimestamp(ts, DAY_ZONE)
+    if DAYS[t.weekday()] not in s.days:
+        return None
+    h, m = map(int, s.time.split(":"))
+    return (t.hour - h) * 3600 + (t.minute - m) * 60 + t.second
 
 
 class Engine:
@@ -51,13 +67,38 @@ class Engine:
             if why and (book := self.book_for(q)) and (fill := sell(book, pos["qty"], self.mult)):
                 self.store.record_exit(pos, fill, q.ts, why)
             return
-        if entries_on and (why := self._entry_reason(spec, q)) and self._risk_ok(sid, spec, q):
+        if not entries_on or self._loss_stop(sid, spec, q.ts) or not self._time_to_look(sid, spec, q):
+            return
+        if (why := self._entry_reason(spec, q)) and self._risk_ok(sid, spec, q):
             limit = q.ask + dec(spec.risk.max_slippage)
-            tops = [dec(c.value) for c in spec.entry if c.type == "price_level" and c.op == "below"]
+            tops = [
+                dec(c.value) for c in spec.entry if c.type == "price_level" and c.op in ("below", "at_most")
+            ]
             if spec.entry_match == "all" or len(spec.entry) == 1:
                 limit = min([limit, *tops])
             if (book := self.book_for(q)) and (fill := buy(book, dec(spec.position_usd), limit, self.mult)):
                 self.store.record_entry(sid, version, q.ticker, q.event, fill, q.ts, why)
+        if spec.schedule:
+            self.store.claim_scan(sid, q.ts, q.ticker)
+
+    def _loss_stop(self, sid: int, spec: StrategySpec, now: int) -> bool:
+        cap = spec.risk.max_daily_loss_usd
+        if not cap or self.loss_today(sid, now) > -dec(cap):
+            return False
+        self.store.set_status(sid, "paused", now, f"daily loss reached ${cap:g}")
+        return True
+
+    def _time_to_look(self, sid: int, spec: StrategySpec, q: Quote) -> bool:
+        u = spec.universe
+        if u.only_before_start:
+            if q.game is None or q.game.state != "pre" or q.ts >= q.game.start:
+                return False
+            if u.starts_within_hours and q.game.start - q.ts > u.starts_within_hours * 3600:
+                return False
+        if not spec.schedule:
+            return True
+        late = since_scan(spec.schedule, q.ts)
+        return late is not None and 0 <= late < SCAN_WINDOW and not self.store.scanned(sid, q.ts, q.ticker)
 
     def loss_today(self, sid: int, now: int) -> D:
         """Realized today plus open positions marked at the bid. Negative is a loss."""
@@ -77,8 +118,19 @@ class Engine:
 
     def _condition(self, c, q: Quote) -> str | None:
         if c.type == "price_level":
-            hit = q.ask < dec(c.value) if c.op == "below" else q.ask > dec(c.value)
-            return f"ask {q.ask:.2f} {c.op} {c.value:.2f}" if hit else None
+            hit = compare(q.ask, c.op, dec(c.value))
+            return f"ask {q.ask:.2f} {c.op.replace('_', ' ')} {c.value:.2f}" if hit else None
+        if c.type == "pregame_price":
+            if q.pregame is None or not compare(q.pregame, c.op, dec(c.value)):
+                return None
+            return f"pre-game price {q.pregame:.3f} {c.op.replace('_', ' ')} {c.value:.2f}"
+        if c.type == "halftime_score":
+            if q.game is None or q.game.state != "halftime" or (m := q.game.margin(code(q.ticker))) is None:
+                return None
+            if c.team_is == "tied":
+                return "tied at halftime" if m == 0 else None
+            lead = m if c.team_is == "winning" else -m
+            return f"{c.team_is} by {lead} at halftime" if lead >= (c.min_margin or 1) else None
         move = self._move(q.ticker, q.ts, c.window_minutes * 60)
         if move is None or (move if c.op == "up_more_than" else -move) <= dec(c.points):
             return None
@@ -114,10 +166,9 @@ class Engine:
             return False
         if sum(1 for p in mine if p["ticker"] == q.ticker) >= r.max_entries_per_market:
             return False
+        if spec.schedule and any(p["ticker"] == q.ticker and day(p["opened"]) == day(q.ts) for p in mine):
+            return False
         if r.max_daily_exposure_usd:
             if self.store.spent_today(sid, q.ts) + dec(spec.position_usd) > dec(r.max_daily_exposure_usd):
                 return False
-        if r.max_daily_loss_usd and self.loss_today(sid, q.ts) <= -dec(r.max_daily_loss_usd):
-            self.store.set_status(sid, "paused", q.ts, f"daily loss reached ${r.max_daily_loss_usd:g}")
-            return False
         return True

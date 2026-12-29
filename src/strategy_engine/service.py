@@ -6,6 +6,8 @@ import time
 from decimal import Decimal
 
 from . import agent, backtest
+from .engine import Engine
+from .feed import Feed
 from .kalshi import Kalshi, select, teams
 from .spec import SERIES, StrategySpec
 from .store import Store
@@ -43,8 +45,34 @@ class Service:
         spec = self.spec(sid)
         return select(self.k.markets(spec.universe.league), spec.universe)
 
-    def backtest(self, sid: int, games: int = 7) -> backtest.Result:
+    def preview(self, sid: int) -> str:
+        """What the entry rule would pick at this moment. Saves nothing."""
+        spec, now = self.spec(sid), int(time.time())
+        lg = spec.universe.league
+        markets = {m["ticker"]: m for m in self.k.markets(lg)}
+        quotes = Feed(self.k).quotes(lg, [spec], markets, now)
+        store = Store()
+        tmp = store.create(spec, "preview", now)
+        store.activate(tmp, 1, now, None)
+        engine = Engine(store, lambda q: self.k.book(q.ticker), self.k.fee_multiplier(lg))
+        now_spec = spec.model_copy(update={"schedule": None})  # as if the scan were due now
+        want = [m["ticker"] for m in select(list(markets.values()), spec.universe)]
+        for t in want:
+            engine.step(tmp, 1, now_spec, quotes[t], True)
+        found = store.positions(tmp)
+        out = [f"Looked at {len(want)} open market(s). {len(found)} would be bought right now."]
+        for p in found:
+            why = store.order_reason(p["id"])
+            out.append(
+                f"  {p['qty']} {p['ticker']} at {D(p['entry_price']):.2f}, cost ${D(p['cost']):.2f}. {why}"
+            )
+        if any(c.type == "price_change" for c in spec.entry):
+            out.append("  Price changes need a few minutes of live quotes, so they never show up here.")
+        return "\n".join(out)
+
+    def backtest(self, sid: int, games: int | None = None) -> backtest.Result:
         spec = self.spec(sid)
+        games = games or (7 if spec.universe.team else 16)
         return backtest.run(
             spec, backtest.load(self.k, spec, games), self.k.fee_multiplier(spec.universe.league)
         )
