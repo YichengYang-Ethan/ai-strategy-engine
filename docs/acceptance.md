@@ -1,13 +1,13 @@
 # The brief, part by part
 
-Last run 2026-12-29 12:13 UTC with `make acceptance`: 38 of 38 checks passed.
+Last run 2026-12-29 12:18 UTC with `make acceptance`: 41 of 41 checks passed.
 
 It uses the real model, live Kalshi and Polymarket data, and the real server and worker, with simulated orders in a
 throwaway folder. The two rules that need a game in progress also run through the live worker on recorded real games.
 
 | Part | Check | Result | Evidence |
 |---|---|---|---|
-| 1 Price | Asks what is unclear | pass | ['Trade the Lakers’ next game only or every game?'] |
+| 1 Price | Asks what is unclear | pass | ['Trade the Lakers’ next game only or every Lakers game?'] |
 | 1 Price | Strategy says what the user said | pass | [('price_level', 'below', 0.35)], $100, exits 0.6/0.2 |
 | 1 Price | Finds the markets | pass | 3 contracts, such as ['KXNBAGAME-26DEC29HOULAL-LAL', 'KXNBAGAME-26DEC31LALNOP-LAL'] |
 | 1 Price | Names its data sources | pass | Kalshi: open markets, quotes and order books; Kalshi: price history for the backtest |
@@ -28,6 +28,7 @@ throwaway folder. The two rules that need a game in progress also run through th
 | 4 Recurring | Finds the markets | pass | 32 contracts, such as ['KXNFLGAME-26DEC31BALCIN-BAL', 'KXNFLGAME-26DEC31BALCIN-CIN'] |
 | 4 Recurring | Names its data sources | pass | Kalshi: open markets, quotes and order books; Kalshi: price history for the backtest; ESPN: start times |
 | 4 Recurring | Tested on finished games | pass | 16 games, 5 trades, 1 winners, $-36.54 |
+| 4 Recurring | Worker scans each morning on replayed real games | pass | bought at 09:0x New York, per day: {'12-25': 79.45} |
 | 5 Refinement | Changes the three things and nothing else | pass | $50 per position, 24h volume over 1000, pause at $50 |
 | 5 Refinement | Old version runs until the edit is approved | pass | version 1 live, version 2 draft |
 | 5 Refinement | Edit replaces it after approval | pass | version 2 live |
@@ -37,11 +38,13 @@ throwaway folder. The two rules that need a game in progress also run through th
 | Both venues | Tested on finished games | pass | 7 games, 5 trades, 3 winners, $+330.89 |
 | Deployment | Killed and restarted without a second order | pass | 1 position after SIGKILL and restart |
 | Execution | Worker buys on live prices within the budget | pass | 43 KXNBAGAME-26DEC29HOULAL-LAL at 0.44, cost $19.66 |
-| Generation | Asks about a contradiction instead of guessing | pass | ['Did you mean to take profit at 55%, or set a stop loss below 40%? If so, at what price?'] |
-| Generation | Says so when an idea is not supported | pass | The engine cannot track player injuries or use them as entry triggers. |
-| Management | Reports performance in chat with the real numbers | pass | Your strategy is active and down $1.17. It bought 43 Lakers-to-win contracts against Houston at 44¢ each, spending $19.66 including fees. The position is still open. Realized profit today is $0.00. |
+| Generation | Asks about a contradiction instead of guessing | pass | ['What stop-loss price did you mean, or did you want to take profit at 55%?'] |
+| Generation | Says so when an idea is not supported | pass | The engine can't track player injuries or identify star players, so it can't trigger a Lakers purchase on that condition. |
+| Management | Reports performance in chat with the real numbers | pass | Your strategy is active and currently down $1.17. It bought 43 Lakers win contracts against Houston at $0.44 each, for $19.66 including fees. The position is still open. Realized profit today is $0.00. |
 | Management | Pauses in chat | pass | status is paused |
 | Management | Resumes in chat | pass | status is active |
-| Testing | Finds that a draft can't trade, fixes the limit, tests again (spreads widened on purpose) | pass | blocked by {'spread too wide': 1}. Limit 0.05 to 0.07, then 1 trade. The spread exceeded the 5-cent limit in one market. I raised the limit to 6 cents, the smallest incremental increase. |
+| Risk limits | Pauses at the daily loss limit and opens nothing after (set so that it binds) | pass | daily loss reached $24. 5 trades instead of 16 |
+| Risk limits | Stops at the daily exposure cap (set to $40 so that it binds) | pass | spent {'12-25': 39.87, '12-26': 39.57}, ['KXNFLGAME-26DEC27ARINO-ARI: daily exposure reached'] |
+| Testing | Finds that a draft can't trade, fixes the limit, tests again (spreads widened on purpose) | pass | blocked by {'spread too wide': 1}. Limit 0.05 to 0.07, then 1 trade. The spread exceeded the 5¢ limit in one qualifying market. I raised the limit to 6¢ and left all other limits unchanged. |
 | Testing | The fix is a draft that waits for approval | pass | version 3 is a draft |
 | Testing | Leaves the limit alone when the user asked for it | pass | The spread exceeded your 5-cent limit in one market. I kept all limits unchanged because you explicitly requested that cutoff. |

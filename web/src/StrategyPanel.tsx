@@ -71,7 +71,12 @@ export function StrategyPanel({ detail, job, onChange }: Props) {
           <button
             className="primary"
             disabled={!!busy}
-            onClick={() => run('Starting', () => api.activate(id, draft.version))}
+            onClick={() =>
+              run('Starting', async () => {
+                await api.activate(id, draft.version)
+                setPreview(null) // it described the moment before the start
+              })
+            }
           >
             Activate version {draft.version}
           </button>

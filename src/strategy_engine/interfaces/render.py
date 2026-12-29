@@ -111,7 +111,7 @@ def backtest_notes(r: Result) -> list[str]:
     if r.skipped:
         out.append(f"No usable history for {', '.join(r.skipped)}")
     for reason, n in r.blocked.items():
-        out.append(f"Not bought in {n} market(s): {reason}")
+        out.append(f"Held back at some point in {n} market(s): {reason}")
     if r.volume_ignored:
         out.append("The 24h volume limit was not applied, because history does not include it.")
     if r.history_limits:

@@ -2,6 +2,8 @@
 
 Describe a trading idea in plain English. The agent turns it into a strategy you can read, backtest, activate, and leave running on Kalshi or Polymarket NBA and NFL game markets. All orders are simulated. There is no code that places a real order.
 
+- [docs/demo.mp4](docs/demo.mp4): a 70-second recording. Waiting times are sped up eight times
+- [docs/acceptance.md](docs/acceptance.md): every part of the brief, checked
 - [PLAN.md](PLAN.md): scope, order of work, known limits
 - [docs/architecture.md](docs/architecture.md): how the code is laid out
 - [docs/decisions](docs/decisions/README.md): why it is built this way
@@ -30,10 +32,10 @@ The same chat works in a terminal with `uv run se chat`.
 
 | Example | Conversation, test and approval | Execution |
 |---|---|---|
-| 1. Lakers price levels | Yes | Worker, live prices |
+| 1. Lakers price levels | Yes | Worker, live prices. The entry is proven with a price rule that is true now |
 | 2. NBA momentum | Yes | Worker, recorded real games |
 | 3. Favorite losing at halftime | Yes | Worker, recorded real games |
-| 4. Morning NFL underdog scan | Yes | Worker, live prices |
+| 4. Morning NFL underdog scan | Yes | Worker, recorded real games |
 | 5. Edit in chat | Yes | New version replaces the old one after approval |
 
 ## Backtests
@@ -68,5 +70,5 @@ Prices, order books and history come from the public APIs of Kalshi and Polymark
 make check        # Python: lint, types, layers, tests
 make check-web    # page: lint, tests, types, build
 make live         # reads the real APIs and compares results between the two venues
-make acceptance   # the brief, end to end. Takes about two minutes and uses the model
+make acceptance   # the brief, end to end. Takes about three minutes and uses the model
 ```
