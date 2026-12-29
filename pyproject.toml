@@ -6,10 +6,10 @@ requires-python = ">=3.12"
 dependencies = ["pydantic>=2.8", "httpx>=0.27"]
 
 [project.scripts]
-se = "strategy_engine.cli:main"
+se = "strategy_engine.interfaces.cli:main"
 
 [dependency-groups]
-dev = ["pytest>=8", "ruff>=0.6"]
+dev = ["pytest>=8", "pytest-cov>=5", "ruff>=0.6", "mypy>=1.13", "import-linter>=2.1"]
 
 [build-system]
 requires = ["hatchling"]
@@ -21,9 +21,38 @@ packages = ["src/strategy_engine"]
 [tool.ruff]
 line-length = 110
 
-[tool.pytest.ini_options]
-pythonpath = ["tests"]
-
 [tool.ruff.lint]
-select = ["E", "F", "I", "B", "UP"]
-ignore = ["B008", "E501"]
+select = ["E", "F", "I", "B", "UP", "SIM", "RUF", "PTH", "TRY004", "TRY400"]
+ignore = ["E501"]  # the formatter wraps code, long strings may stay long
+
+[tool.mypy]
+strict = true
+packages = ["strategy_engine"]
+mypy_path = "src"
+plugins = ["pydantic.mypy"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["tests"]
+addopts = "-m 'not live'"
+markers = ["live: calls the real public APIs, run with -m live"]
+
+[tool.importlinter]
+root_package = "strategy_engine"
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "Dependencies point inwards"
+type = "layers"
+layers = [
+  "strategy_engine.interfaces",
+  "strategy_engine.adapters | strategy_engine.application",
+  "strategy_engine.ports",
+  "strategy_engine.domain",
+]
+
+[[tool.importlinter.contracts]]
+name = "The domain does no I/O"
+type = "forbidden"
+source_modules = ["strategy_engine.domain", "strategy_engine.application"]
+forbidden_modules = ["httpx", "sqlite3", "subprocess"]

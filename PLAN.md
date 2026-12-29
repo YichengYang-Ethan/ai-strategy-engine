@@ -10,7 +10,7 @@ The language model writes and edits a **strategy spec**. It does not run the str
 user message
    -> agent (LLM)        asks questions, or writes a typed spec
    -> validator          rejects specs that contradict themselves or name markets that don't exist
-   -> backtest           replays real Kalshi minute quotes through the same engine used live
+   -> backtest           replays real price history through the same engine used live
    -> activate           an explicit command from the user, never decided by the model
    -> worker             background process: quotes -> engine -> simulated orders
    -> chat               status, edits, pause, resume
@@ -24,7 +24,7 @@ The public docs (dated 2026-12-01) describe Strategies in Zero as Target, Condit
 
 | Zero today, per the docs | This project |
 |---|---|
-| Monitors Polymarket only | Starts with Kalshi |
+| Monitors Polymarket only | Kalshi and Polymarket |
 | One order per action | Entry and exits kept together as one position |
 | One named market | Can watch a team, a game, or a whole league |
 | No backtest described | Replays settled games before activation |
@@ -39,7 +39,7 @@ The agent, the command line and a later web chat all call the same small set of 
 | Part of the brief | What gets built | Done when |
 |---|---|---|
 | Strategy generation | Agent that returns questions or a spec | The five example prompts give a valid spec, a useful question, or a clear "can't do this yet" |
-| Data discovery | Kalshi market lookup, later live scores | "Lakers" resolves to the right contract without the user knowing a ticker |
+| Data discovery | Market lookup on both venues, live scores | "Lakers" resolves to the right contract without the user knowing a ticker |
 | Validation and testing | Spec checks, a repair loop, a backtest | A contradictory spec is sent back to the agent with the error, and a backtest runs on settled games |
 | Deployment | Versioned specs, approval, background worker | A strategy keeps running after the chat closes and after a restart, with no repeated orders |
 | Autonomous execution | Order book fills, fees, risk limits, settlement | Every fill can be traced to a quote, a rule, and a spec version |
@@ -47,14 +47,15 @@ The agent, the command line and a later web chat all call the same small set of 
 
 ## Order of work
 
-As of 2026-12-29, steps 1, 3 and 4 work. Step 2 has a draft and a backtest but no live run. Step 5 has a backtest and runs in the worker, but has not been through a live halftime. Step 6 is next.
+As of 2026-12-29, steps 1, 3 and 4 work. Step 2 has a draft and a backtest but no live run. Step 5 has a backtest and runs in the worker, but has not been through a live halftime. Step 6 works. Step 7 is next.
 
 1. **Lakers price strategy, end to end.** Chat, spec, backtest, approval, worker, pause, edit.
 2. **Momentum scan.** Price change over a time window, across every open NBA market.
 3. **Edits through chat.** Liquidity filter, half size, daily loss stop.
 4. **Daily NFL scan.** A schedule, a price band, a daily exposure cap.
 5. **Halftime strategy.** Live scores matched to contracts, plus the pre-game price.
-6. **Demo.** A small web chat with positions and a log, and a recorded run.
+6. **Second venue and a layered code base.** Polymarket next to Kalshi. Done.
+7. **Demo.** A small web chat with positions and a log, and a recorded run.
 
 ## Rules the engine follows
 
@@ -62,15 +63,19 @@ As of 2026-12-29, steps 1, 3 and 4 work. Step 2 has a draft and a backtest but n
 - Live fills walk the visible order book, so a large order can fill partly or not at all.
 - Backtests act on one minute's quote and fill on the next one.
 - A daily scan looks at each market once, within 30 minutes of its time. If the worker was down, the scan is skipped and logged.
-- The pre-game price is the last Kalshi midpoint before the scheduled start, read from history, so a restart mid-game does not lose it.
-- Fees use Kalshi's quadratic taker formula.
+- The pre-game price is the last midpoint a minute before the scheduled start, read from the venue's history, so a restart mid-game does not lose it.
+- Each venue has its own fee, rounding and minimum order size.
 - A pause stops new entries. Open positions still follow their exits.
 - An order and its position are saved in one transaction with a fixed order id, so a restart can't repeat it.
 - An edit creates a new version. The old version keeps running until the new one is approved.
 
 ## Known limits
 
-- Kalshi's history has minute quotes but no depth, so backtests assume the order fits at the quoted price.
+- History has no depth, so backtests assume the order fits at the quoted price.
+- Polymarket's history is a midpoint without a spread, so its backtests are weaker evidence ([why](docs/decisions/0007-polymarket-history.md)).
+- Polymarket can delay orders during live games. The simulation fills at once.
+- A failed strategy check is repaired automatically. A bad backtest result is shown to the user, not acted on.
+- Kalshi moves old markets to a separate history endpoint, which is not read yet. Recent games are not affected.
 - A handful of settled games shows whether the logic works. It does not show whether the idea makes money.
 - The backtest covers the most recent settled games only, so a daily scan does not see the other games that were open on the same morning.
 - Live scores come from an undocumented ESPN endpoint and can lag. The halftime rule is only checked against finished games so far.
@@ -79,8 +84,7 @@ As of 2026-12-29, steps 1, 3 and 4 work. Step 2 has a draft and a backtest but n
 ## Open questions for Kosmos
 
 1. When is this due, and is a live demo or a repo preferred?
-2. Is Kalshi enough for the first version, or is Polymarket needed too?
-3. Should this plug into Strategies in Zero? If so, what does a strategy look like internally?
-4. Is there a live score feed to use?
+2. Should this plug into Strategies in Zero? If so, what does a strategy look like internally?
+3. Is there a live score feed to use?
 
-Defaults until answered: Kalshi only, a standalone app with tool-shaped functions, simulated orders.
+Defaults until answered: Kalshi unless the user names Polymarket, a standalone app with tool-shaped functions, simulated orders.

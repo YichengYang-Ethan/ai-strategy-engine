@@ -1,0 +1,14 @@
+# Decisions
+
+One page per choice that would be expensive to reverse: what was chosen, why, and what it costs. The format follows [Architectural Decision Records](https://adr.github.io). To change one, add a new record that replaces it.
+
+| | Decision |
+|---|---|
+| [0001](0001-layers.md) | Layers, with imports checked by a tool |
+| [0002](0002-spec-not-code.md) | The model writes a typed spec, not code |
+| [0003](0003-one-engine.md) | One engine for backtest and live |
+| [0004](0004-two-venues.md) | Two venues behind one port, one venue per strategy |
+| [0005](0005-money-and-fills.md) | Decimal money, order book fills, final results only |
+| [0006](0006-sqlite-worker.md) | A worker process that can be killed, with state in SQLite |
+| [0007](0007-polymarket-history.md) | How Polymarket's price history is cleaned |
+| [0008](0008-checks.md) | Checks that run on every change |

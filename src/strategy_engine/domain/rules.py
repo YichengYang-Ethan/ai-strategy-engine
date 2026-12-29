@@ -1,0 +1,116 @@
+"""Entry and exit rules as plain functions of a quote. Each returns the reason it fired, or None."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from decimal import Decimal
+
+from .calendar import scan_is_due
+from .game import GameState
+from .market import Quote
+from .records import Position
+from .strategy import (
+    Condition,
+    Exit,
+    HalftimeScore,
+    Match,
+    Op,
+    PregamePrice,
+    PriceChange,
+    PriceLevel,
+    StrategySpec,
+)
+
+D = Decimal
+Move = Callable[[Quote, int], Decimal | None]  # midpoint change over this many seconds
+
+
+def dec(x: float) -> Decimal:
+    """Through str, so 0.35 becomes exactly 0.35."""
+    return D(str(x))
+
+
+def compare(x: Decimal, op: Op, value: float) -> bool:
+    v = dec(value)
+    match op:
+        case Op.BELOW:
+            return x < v
+        case Op.ABOVE:
+            return x > v
+        case Op.AT_LEAST:
+            return x >= v
+        case Op.AT_MOST:
+            return x <= v
+
+
+def words(op: Op) -> str:
+    return op.value.replace("_", " ")
+
+
+def is_time_to_look(spec: StrategySpec, q: Quote) -> bool:
+    """Schedule and game-start filters. An unknown start time counts as no."""
+    u = spec.universe
+    if u.only_before_start:
+        if q.game is None or q.game.state is not GameState.PRE or q.ts >= q.game.start:
+            return False
+        if u.starts_within_hours and q.game.start - q.ts > u.starts_within_hours * 3600:
+            return False
+    return spec.schedule is None or scan_is_due(spec.schedule, q.ts)
+
+
+def entry_reason(spec: StrategySpec, q: Quote, move: Move) -> str | None:
+    if q.bid is None or q.ask is None:
+        return None
+    hits = [_condition(c, q, q.ask, move) for c in spec.entry]
+    fired = all(hits) if spec.entry_match is Match.ALL else any(hits)
+    return ", ".join(h for h in hits if h) if fired else None
+
+
+def _condition(c: Condition, q: Quote, ask: Decimal, move: Move) -> str | None:
+    match c:
+        case PriceLevel():
+            return f"ask {ask:.2f} {words(c.op)} {c.value:.2f}" if compare(ask, c.op, c.value) else None
+        case PriceChange():
+            change = move(q, c.window_minutes * 60)
+            if change is None or (change if c.op == "up_more_than" else -change) <= dec(c.points):
+                return None
+            return f"midpoint moved {change * 100:+.1f} points in {c.window_minutes} min"
+        case PregamePrice():
+            if q.pregame is None or not compare(q.pregame, c.op, c.value):
+                return None
+            return f"pre-game price {q.pregame:.3f} {words(c.op)} {c.value:.2f}"
+        case HalftimeScore():
+            return _halftime(c, q)
+
+
+def _halftime(c: HalftimeScore, q: Quote) -> str | None:
+    if q.game is None or q.game.state is not GameState.HALFTIME:
+        return None
+    margin = q.game.margin(q.market.team)
+    if margin is None:
+        return None
+    if c.team_is == "tied":
+        return "tied at halftime" if margin == 0 else None
+    lead = margin if c.team_is == "winning" else -margin
+    return f"{c.team_is} by {lead} at halftime" if lead >= (c.min_margin or 1) else None
+
+
+def highest_entry_price(spec: StrategySpec, ask: Decimal) -> Decimal:
+    """The price cap on a buy: the signal price plus slippage, never above the user's own level."""
+    cap = ask + dec(spec.risk.max_slippage)
+    if spec.levels_bind:
+        cap = min([cap, *(dec(v) for v in spec.entry_ceilings)])
+    return cap
+
+
+def exit_reason(ex: Exit, pos: Position, q: Quote) -> str | None:
+    if q.bid is not None:
+        if ex.stop_loss_price and q.bid <= dec(ex.stop_loss_price):
+            return f"stop: bid {q.bid:.2f} at or below {ex.stop_loss_price:.2f}"
+        if ex.take_profit_price and q.bid >= dec(ex.take_profit_price):
+            return f"take profit: bid {q.bid:.2f} at or above {ex.take_profit_price:.2f}"
+        if ex.take_profit_points and q.bid >= pos.entry_price + dec(ex.take_profit_points):
+            return f"take profit: bid {q.bid:.2f} is {ex.take_profit_points * 100:g} points over entry"
+    if ex.max_hold_minutes and q.ts - pos.opened_at >= ex.max_hold_minutes * 60:
+        return f"held {ex.max_hold_minutes} min"
+    return None

@@ -1,0 +1,215 @@
+"""SQLite state. An order and the position it changes are written in one transaction."""
+
+from __future__ import annotations
+
+import sqlite3
+from collections.abc import Sequence
+from decimal import Decimal
+from pathlib import Path
+
+from ..domain.calendar import trading_day
+from ..domain.fills import Fill
+from ..domain.market import Quote
+from ..domain.records import Event, Position, Strategy, StrategyStatus, Version
+from ..domain.strategy import StrategySpec
+
+D = Decimal
+
+# Each entry moves the schema one version on. Never edit one that has shipped, add another.
+MIGRATIONS = [
+    """
+    CREATE TABLE strategies(
+      id INTEGER PRIMARY KEY, status TEXT NOT NULL, live_version INTEGER, pinned_event TEXT, reason TEXT);
+    CREATE TABLE versions(
+      strategy_id INTEGER NOT NULL REFERENCES strategies(id), number INTEGER NOT NULL, spec TEXT NOT NULL,
+      request TEXT NOT NULL, created_at INTEGER NOT NULL, activated_at INTEGER,
+      PRIMARY KEY(strategy_id, number));
+    CREATE TABLE positions(
+      id INTEGER PRIMARY KEY, strategy_id INTEGER NOT NULL REFERENCES strategies(id), version INTEGER NOT NULL,
+      market_id TEXT NOT NULL, event_id TEXT NOT NULL, qty INTEGER NOT NULL, bought INTEGER NOT NULL,
+      cost TEXT NOT NULL, entry_price TEXT NOT NULL, proceeds TEXT NOT NULL DEFAULT '0',
+      opened_at INTEGER NOT NULL, closed_at INTEGER, entry_reason TEXT NOT NULL, exit_reason TEXT);
+    CREATE UNIQUE INDEX one_open_position ON positions(strategy_id, market_id) WHERE closed_at IS NULL;
+    CREATE TABLE orders(
+      id TEXT PRIMARY KEY, position_id INTEGER NOT NULL REFERENCES positions(id), side TEXT NOT NULL,
+      qty INTEGER NOT NULL, notional TEXT NOT NULL, fee TEXT NOT NULL, ts INTEGER NOT NULL, reason TEXT NOT NULL);
+    CREATE TABLE scans(
+      strategy_id INTEGER NOT NULL, day TEXT NOT NULL, market_id TEXT NOT NULL,
+      PRIMARY KEY(strategy_id, day, market_id));
+    CREATE TABLE events(
+      ts INTEGER NOT NULL, strategy_id INTEGER NOT NULL, kind TEXT NOT NULL, detail TEXT NOT NULL);
+    CREATE INDEX events_by_strategy ON events(strategy_id);
+    """,
+]
+
+
+class SqliteStore:
+    def __init__(self, path: Path | str = ":memory:"):
+        self._db = sqlite3.connect(str(path), timeout=10)
+        self._db.row_factory = sqlite3.Row
+        self._db.execute("PRAGMA foreign_keys=ON")
+        if str(path) != ":memory:":
+            self._db.execute("PRAGMA journal_mode=WAL")  # the chat reads while the worker writes
+        self._migrate()
+
+    def _migrate(self) -> None:
+        """Take the write lock before reading the version, so two processes can't both upgrade."""
+        with self._db:
+            self._db.execute("BEGIN IMMEDIATE")
+            done = self._db.execute("PRAGMA user_version").fetchone()[0]
+            if done > len(MIGRATIONS):
+                raise RuntimeError("this database was made by a newer version of the engine")
+            for script in MIGRATIONS[done:]:
+                for statement in script.split(";"):
+                    self._db.execute(statement)
+            self._db.execute(f"PRAGMA user_version={len(MIGRATIONS)}")
+
+    # strategies and versions
+    def create(self, spec: StrategySpec, request: str, now: int) -> int:
+        with self._db:
+            cur = self._db.execute("INSERT INTO strategies(status) VALUES(?)", (StrategyStatus.DRAFT,))
+            sid = int(cur.lastrowid or 0)
+            self._add_version(sid, 1, spec, request, now)
+        return sid
+
+    def revise(self, sid: int, spec: StrategySpec, request: str, now: int) -> int:
+        number = self.version(sid).number + 1
+        with self._db:
+            self._add_version(sid, number, spec, request, now)
+        return number
+
+    def _add_version(self, sid: int, number: int, spec: StrategySpec, request: str, now: int) -> None:
+        row = (sid, number, spec.model_dump_json(), request, now)
+        self._db.execute("INSERT INTO versions VALUES(?,?,?,?,?,NULL)", row)
+
+    def activate(self, sid: int, version: int, now: int, pinned_event: str | None) -> None:
+        with self._db:
+            self._db.execute(
+                "UPDATE versions SET activated_at=? WHERE strategy_id=? AND number=?", (now, sid, version)
+            )
+            self._db.execute(
+                "UPDATE strategies SET status=?, live_version=?, pinned_event=?, reason=NULL WHERE id=?",
+                (StrategyStatus.ACTIVE, version, pinned_event, sid),
+            )
+            self._log(sid, now, "activated", f"version {version}")
+
+    def set_status(self, sid: int, status: StrategyStatus, now: int, reason: str) -> None:
+        with self._db:
+            self._db.execute("UPDATE strategies SET status=?, reason=? WHERE id=?", (status, reason, sid))
+            self._log(sid, now, status, reason)
+
+    def strategy(self, sid: int) -> Strategy:
+        row = self._db.execute("SELECT * FROM strategies WHERE id=?", (sid,)).fetchone()
+        if row is None:
+            raise ValueError(f"there is no strategy {sid}")
+        return _strategy(row)
+
+    def strategies(self) -> Sequence[Strategy]:
+        return [_strategy(r) for r in self._db.execute("SELECT * FROM strategies ORDER BY id")]
+
+    def version(self, sid: int, number: int | None = None) -> Version:
+        sql = "SELECT * FROM versions WHERE strategy_id=? AND (? IS NULL OR number=?) ORDER BY number DESC"
+        r = self._db.execute(sql, (sid, number, number)).fetchone()
+        spec = StrategySpec.model_validate_json(r["spec"])
+        return Version(sid, r["number"], spec, r["request"], r["created_at"], r["activated_at"])
+
+    # positions and orders
+    def open_position(self, sid: int, market_id: str) -> Position | None:
+        sql = "SELECT * FROM positions WHERE strategy_id=? AND market_id=? AND closed_at IS NULL"
+        row = self._db.execute(sql, (sid, market_id)).fetchone()
+        return _position(row) if row else None
+
+    def positions(self, sid: int, open_only: bool = False) -> Sequence[Position]:
+        sql = "SELECT * FROM positions WHERE strategy_id=? AND (closed_at IS NULL OR NOT ?) ORDER BY id"
+        return [_position(r) for r in self._db.execute(sql, (sid, open_only))]
+
+    def record_entry(self, sid: int, version: int, quote: Quote, fill: Fill, why: str) -> bool:
+        """False if this strategy already holds the market. The unique index decides, not a prior check."""
+        m, now = quote.market, quote.ts
+        sql = "SELECT COUNT(*) FROM positions WHERE strategy_id=? AND market_id=?"
+        nth = self._db.execute(sql, (sid, m.id)).fetchone()[0] + 1
+        held = (fill.qty, fill.qty, str(fill.notional + fill.fee))
+        try:
+            with self._db:
+                cur = self._db.execute(
+                    "INSERT INTO positions(strategy_id, version, market_id, event_id, qty, bought, cost,"
+                    " entry_price, opened_at, entry_reason) VALUES(?,?,?,?,?,?,?,?,?,?)",
+                    (sid, version, m.id, m.event_id, *held, str(fill.avg), now, why),
+                )
+                self._order(f"{sid}:{m.id}:entry:{nth}", int(cur.lastrowid or 0), "buy", fill, now, why)
+                text = f"{fill.qty} {m.id} at {fill.avg:.4f}, fee ${fill.fee}. {why}"
+                self._log(sid, now, "bought", text)
+        except sqlite3.IntegrityError:
+            return False
+        return True
+
+    def record_exit(self, pos: Position, fill: Fill, now: int, why: str, settled: bool = False) -> None:
+        sql = "SELECT COUNT(*) FROM orders WHERE position_id=? AND side!='buy'"
+        nth = self._db.execute(sql, (pos.id,)).fetchone()[0] + 1
+        left = pos.qty - fill.qty
+        proceeds = pos.proceeds + fill.notional - fill.fee
+        with self._db:
+            self._db.execute(
+                "UPDATE positions SET qty=?, proceeds=?, closed_at=?, exit_reason=? WHERE id=?",
+                (left, str(proceeds), None if left else now, why, pos.id),
+            )
+            self._order(f"{pos.id}:exit:{nth}", pos.id, "settle" if settled else "sell", fill, now, why)
+            text = f"{fill.qty} {pos.market_id} at {fill.avg:.4f}, fee ${fill.fee}. {why}"
+            self._log(pos.strategy_id, now, "settled" if settled else "sold", text)
+
+    def _order(self, oid: str, pid: int, side: str, fill: Fill, now: int, why: str) -> None:
+        row = (oid, pid, side, fill.qty, str(fill.notional), str(fill.fee), now, why)
+        self._db.execute("INSERT INTO orders VALUES(?,?,?,?,?,?,?,?)", row)
+
+    # daily totals and scans
+    def spent_on(self, sid: int, day: str) -> Decimal:
+        return sum((p.cost for p in self.positions(sid) if trading_day(p.opened_at) == day), D(0))
+
+    def realized_on(self, sid: int, day: str) -> Decimal:
+        closed = (p for p in self.positions(sid) if p.closed_at and trading_day(p.closed_at) == day)
+        return sum((p.pnl for p in closed), D(0))
+
+    def claim_scan(self, sid: int, day: str, market_id: str) -> bool:
+        with self._db:
+            cur = self._db.execute("INSERT OR IGNORE INTO scans VALUES(?,?,?)", (sid, day, market_id))
+        return cur.rowcount == 1
+
+    def scanned(self, sid: int, day: str, market_id: str) -> bool:
+        sql = "SELECT 1 FROM scans WHERE strategy_id=? AND day=? AND market_id=?"
+        return self._db.execute(sql, (sid, day, market_id)).fetchone() is not None
+
+    # event log
+    def log(self, sid: int, now: int, kind: str, detail: str) -> None:
+        with self._db:
+            self._log(sid, now, kind, detail)
+
+    def _log(self, sid: int, now: int, kind: str, detail: str) -> None:
+        self._db.execute("INSERT INTO events VALUES(?,?,?,?)", (now, sid, kind, detail))
+
+    def events(self, sid: int, limit: int = 20) -> Sequence[Event]:
+        sql = "SELECT * FROM events WHERE strategy_id=? ORDER BY rowid DESC LIMIT ?"
+        rows = self._db.execute(sql, (sid, limit)).fetchall()
+        return [Event(r["ts"], r["kind"], r["detail"]) for r in reversed(rows)]
+
+
+def _strategy(r: sqlite3.Row) -> Strategy:
+    return Strategy(r["id"], StrategyStatus(r["status"]), r["live_version"], r["pinned_event"], r["reason"])
+
+
+def _position(r: sqlite3.Row) -> Position:
+    return Position(
+        id=r["id"],
+        strategy_id=r["strategy_id"],
+        version=r["version"],
+        market_id=r["market_id"],
+        event_id=r["event_id"],
+        qty=r["qty"],
+        bought=r["bought"],
+        cost=D(r["cost"]),
+        entry_price=D(r["entry_price"]),
+        proceeds=D(r["proceeds"]),
+        opened_at=r["opened_at"],
+        closed_at=r["closed_at"],
+        entry_reason=r["entry_reason"],
+        exit_reason=r["exit_reason"],
+    )
