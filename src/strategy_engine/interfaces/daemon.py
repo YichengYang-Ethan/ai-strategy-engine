@@ -28,7 +28,7 @@ def running_pid(config: Config) -> int | None:
         pid = int(config.worker_pid.read_text())
     except (OSError, ValueError):
         return None
-    ps = ["ps", "-p", str(pid), "-o", "command="]
+    ps = ["ps", "-ww", "-p", str(pid), "-o", "command="]  # ww, or Linux cuts a long path at 80 columns
     return pid if MODULE in subprocess.run(ps, capture_output=True, text=True, check=False).stdout else None
 
 
