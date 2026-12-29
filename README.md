@@ -2,7 +2,7 @@
 
 Describe a trading idea in plain English. The agent turns it into a strategy you can read, backtest, activate, and leave running on Kalshi or Polymarket NBA and NFL game markets. Orders are simulated unless you choose another account. The same strategy can also send orders to Kalshi's test exchange, or, after you unlock it yourself, to Kalshi.
 
-- [docs/demo.mp4](docs/demo.mp4): a 70-second recording. Waiting times are sped up eight times
+- [docs/demo.mp4](docs/demo.mp4): a 76-second recording. Waiting times are sped up eight times
 - [docs/acceptance.md](docs/acceptance.md): every part of the brief, checked
 - [PLAN.md](PLAN.md): scope, order of work, known limits
 - [docs/architecture.md](docs/architecture.md): how the code is laid out
