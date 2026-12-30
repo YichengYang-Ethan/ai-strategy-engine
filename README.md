@@ -37,10 +37,10 @@ Describe a trading idea in plain English. The agent turns it into a strategy you
 Needs Python 3.12+, [uv](https://docs.astral.sh/uv/), Node 22+ to build the page, and the Codex CLI signed in. Market data is public, so no account is needed on either venue.
 
 ```bash
-uv sync
-make web
-uv run se web
+make start
 ```
+
+It checks what is missing, installs the rest, builds the page and serves it. The same by hand is `uv sync`, `make web` and `uv run se web`.
 
 Open http://127.0.0.1:8321 and type an idea. The agent asks about anything unclear, writes the strategy, finds the markets it applies to, and tests it on finished games. If a limit that you never asked for kept it from trading, it changes that limit and tests again. Nothing runs until you press Activate.
 

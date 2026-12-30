@@ -10,7 +10,7 @@ from ..domain.calendar import trading_day
 from ..domain.fills import Fill, buy, sell
 from ..domain.market import Book, Quote
 from ..domain.records import Position, StrategyStatus
-from ..domain.rules import dec, entry_reason, exit_signal, highest_entry_price, is_time_to_look
+from ..domain.rules import dec, entry_reason, exit_signal, highest_entry_price, is_time_to_look, past_exit
 from ..domain.strategy import StrategySpec
 from ..ports import StrategyStore
 from .desk import Block, Desk, PaperDesk
@@ -128,6 +128,10 @@ class Engine:
             return Block.OTHER_TEAM
         if q.bid is None or q.ask is None or q.ask - q.bid > dec(r.max_spread):
             return Block.SPREAD
+        if past_exit(spec.exit, q.bid):
+            return Block.PAST_EXIT
+        if spec.exit.take_profit_points and q.ask + dec(spec.exit.take_profit_points) >= 1:
+            return Block.NO_ROOM
         if r.min_volume_24h and (q.volume_24h is None or q.volume_24h < dec(r.min_volume_24h)):
             return Block.VOLUME
         if self._exposure.open_count(sid) >= r.max_open_positions:

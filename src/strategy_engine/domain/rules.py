@@ -120,6 +120,12 @@ def exit_prices(ex: Exit, pos: Position) -> tuple[Decimal | None, Decimal | None
     return min(profits, default=None), dec(ex.stop_loss_price) if ex.stop_loss_price else None
 
 
+def past_exit(ex: Exit, bid: Decimal) -> bool:
+    """Whether a position bought now would be sold on the next look, for the spread and two fees."""
+    stop, target = ex.stop_loss_price, ex.take_profit_price
+    return bool((stop and bid <= dec(stop)) or (target and bid >= dec(target)))
+
+
 def exit_signal(ex: Exit, pos: Position, q: Quote) -> ExitSignal | None:
     """A stop or a time limit has to get out, so it takes any bid. A take profit waits for its price."""
     if q.bid is not None:

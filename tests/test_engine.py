@@ -249,3 +249,20 @@ def test_rules_approved_before_the_one_team_limit_keep_working_as_approved():
     old = make().model_dump(mode="json")
     del old["risk"]["one_team_per_game"]
     assert StrategySpec.model_validate(old).risk.one_team_per_game is False
+
+
+def test_does_not_buy_what_the_stop_would_sell_at_once():
+    rig = Rig(make())  # under 35%, stop at 20%
+    assert rig.feed(q(0.11, 0.12)) == []
+    assert {r for _, _, r in rig.engine.blocked} == {Block.PAST_EXIT}
+    [p] = rig.feed(q(0.30, 0.31, t=60))  # back inside the band, so the rule may still be used
+    assert p.entry_price == D("0.31")
+
+
+def test_does_not_buy_when_the_take_profit_can_never_be_reached():
+    entry = [dict(type="price_level", op="above", value=0.5)]
+    exits = dict(take_profit_price=None, stop_loss_price=None, take_profit_points=0.05)
+    rig = Rig(make(entry=entry, exit=exits))
+    assert rig.feed(q(0.94, 0.95)) == []
+    assert {r for _, _, r in rig.engine.blocked} == {Block.NO_ROOM}
+    assert len(rig.feed(q(0.93, 0.94, t=60))) == 1

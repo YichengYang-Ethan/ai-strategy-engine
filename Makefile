@@ -1,4 +1,11 @@
-.PHONY: check check-web fix live web api acceptance
+.PHONY: start check check-web fix live web api acceptance
+start:  ## set everything up and open the page. Needs uv, Node and the Codex CLI
+	@for x in uv npm codex; do command -v $$x >/dev/null || { echo "Missing: $$x. See Try it in README.md"; exit 1; }; done
+	@codex login status >/dev/null 2>&1 || { echo "Sign in first: codex login"; exit 1; }
+	uv sync --quiet
+	$(MAKE) web
+	uv run se web
+
 check:  ## everything CI runs
 	uv run ruff check src tests acceptance
 	uv run ruff format --check src tests acceptance

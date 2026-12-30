@@ -43,6 +43,8 @@ class Block(StrEnum):
     SPREAD = "spread too wide"
     VOLUME = "24h volume too low or unknown"
     OTHER_TEAM = "already holds the other team"
+    PAST_EXIT = "the price is already past an exit, so it would sell at once"
+    NO_ROOM = "the take profit would be at $1 or more, which no price reaches"
     OPEN_POSITIONS = "too many open positions"
     DAILY_EXPOSURE = "daily exposure reached"
     NO_FILL = "no fill within the price limit"
