@@ -47,7 +47,7 @@ Every numeric constant in the code has a row here, and a test checks that. The k
 | `service.MAX_FIXES` | 2 | Choice | A limit that two changes can't fix needs the user |
 | `drafting.REMEMBER` | 12 turns | Choice | Keeps the prompt short. The current spec is always included |
 | `service.CHART_BEFORE` | 30 min | Choice | Enough of the price before and after a trade to see why it happened |
-| `service.LOG_DEPTH` | 2,000 events | Choice | One strategy logged 33 held-back markets in one pass on 2026-12-30. This leaves room for many such passes in the 50 lines the page shows |
+| `service.LOG_DEPTH` | 2,000 events | Choice | One strategy logged 32 held-back markets in one pass on 2026-12-30. This leaves room for many such passes in the 50 lines the page shows |
 | `journal.NAMED` | 3 | Choice | Enough to recognise the games without filling the terminal |
 | `service.CHART_MAX` | 3 days | Choice | A game market rarely moves much earlier than that |
 | `board.KEEP` | 15 s | Choice | The same pace as the score feed during games |
