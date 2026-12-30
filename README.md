@@ -10,6 +10,28 @@ Describe a trading idea in plain English. The agent turns it into a strategy you
 - [docs/basis.md](docs/basis.md): where every number comes from
 - [docs/sop.zh-CN.md](docs/sop.zh-CN.md): how to work on it (Chinese)
 
+## How it works for a user
+
+**1. Say what you want.** If something is unclear, the agent asks before it writes anything.
+
+![The agent asks whether to trade one Lakers game or every game](docs/images/step1.jpg)
+
+**2. Read the rules it wrote.** Entry, size, exits, limits, and everything the agent assumed.
+
+![A draft strategy with its rules and the Activate button](docs/images/step2.jpg)
+
+**3. Look at the test.** The draft is replayed on finished games, with fees.
+
+![Backtest result with a profit and loss chart](docs/images/step3.jpg)
+
+**4. Approve it, then edit it in chat.** Nothing trades before you press Activate. An edit is a new version, and the old one runs until you approve it.
+
+![Version 2 beside version 1, with the changes marked](docs/images/step4.jpg)
+
+**5. Ask how it is going.** Ask why it bought something, or tell it to pause or resume.
+
+![The agent explains an open position with its real numbers](docs/images/step5.jpg)
+
 ## Try it
 
 Needs Python 3.12+, [uv](https://docs.astral.sh/uv/), Node 22+ to build the page, and the Codex CLI signed in. Market data is public, so no account is needed on either venue.
