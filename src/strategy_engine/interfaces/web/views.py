@@ -94,7 +94,9 @@ class ReplyView(BaseModel):
 class PreviewView(BaseModel):
     markets: list[str]
     sources: list[str]
+    holding: int
     would_buy: list[PositionView]
+    held_back: list[str]
     needs_live_history: bool
 
 
@@ -244,7 +246,12 @@ def detail(
         positions=rows,
         curve=curve(s.positions),
         events=[
-            EventView(ts=e.ts, kind=e.kind, detail=e.detail, markets=[render.market(m) for m in e.markets])
+            EventView(
+                ts=e.ts,
+                kind=e.kind,
+                detail=render.readable(e.detail),
+                markets=[render.market(m) for m in e.markets],
+            )
             for e in reversed(events)
         ],
     )
@@ -254,7 +261,9 @@ def preview(p: Preview) -> PreviewView:
     return PreviewView(
         markets=[m.id for m in p.markets],
         sources=list(p.sources),
+        holding=p.holding,
         would_buy=[position(x, None) for x in p.would_buy],
+        held_back=[f"Held back in {n} market(s): {reason}" for reason, n in p.held_back.items()],
         needs_live_history=p.needs_live_history,
     )
 

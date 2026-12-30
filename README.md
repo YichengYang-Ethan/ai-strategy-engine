@@ -76,6 +76,8 @@ Kalshi's history has a bid and an ask for every minute. Polymarket's has only a 
 - Most of the Lakers gap is one game. On Kalshi the stop was hit at 0.19. Polymarket's five-minute prices for that day never went that low, so the position was held to a win.
 - A midpoint can jump because the book is thin. That looks like momentum, and it can't be told apart from a real move. The backtest says so.
 
+These runs are from before strategies could be limited to [one team per game](docs/decisions/0012-one-team-per-game.md). That page has the effect on newer games.
+
 The momentum idea wins often and still loses money on Kalshi. The prompt has no stop loss, so a few positions went to zero.
 
 ## Data

@@ -8,6 +8,7 @@ from strategy_engine.application.desk import Block
 from strategy_engine.application.engine import Engine
 from strategy_engine.domain.game import Game, GameState
 from strategy_engine.domain.market import Book
+from strategy_engine.domain.strategy import StrategySpec
 
 
 def test_take_profit_and_stop():
@@ -227,3 +228,24 @@ def test_a_scan_whose_order_failed_tries_again_in_its_window():
     assert not rig.store.positions(rig.sid)
     assert len(rig.feed(nfl(ny(29, 9, 1)))) == 1
     assert len(rig.feed(nfl(ny(29, 9, 2)))) == 1
+
+
+def test_never_both_teams_of_a_game_when_the_rule_says_so():
+    entry = [dict(type="price_level", op="above", value=0.5)]
+    exits = dict(take_profit_price=None, stop_loss_price=None)
+
+    def bought(one_team):
+        risk = dict(max_open_positions=5, one_team_per_game=one_team)
+        rig = Rig(make(universe=dict(team=None), entry=entry, exit=exits, risk=risk))
+        rig.feed(q(0.6, 0.61, market_id="G-LAL"), q(0.6, 0.61, t=60, market_id="G-BOS"))
+        rig.feed(q(0.6, 0.61, t=60, market_id="H-NYK"))
+        return [p.market_id for p in rig.store.positions(rig.sid)], {r for _, _, r in rig.engine.blocked}
+
+    assert bought(True) == (["G-LAL", "H-NYK"], {"already holds the other team"})
+    assert bought(False) == (["G-LAL", "G-BOS", "H-NYK"], set())
+
+
+def test_rules_approved_before_the_one_team_limit_keep_working_as_approved():
+    old = make().model_dump(mode="json")
+    del old["risk"]["one_team_per_game"]
+    assert StrategySpec.model_validate(old).risk.one_team_per_game is False

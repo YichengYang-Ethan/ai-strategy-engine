@@ -146,3 +146,31 @@ def test_repair_knows_everything_the_user_said_before_the_draft():
         None,
     )
     assert svc.latest(sid).request == "never if the spread is over 5 cents\nevery game"
+
+
+def league(**risk):
+    entry = [dict(type="price_level", op="above", value=0.5)]
+    exits = dict(take_profit_price=None, stop_loss_price=None)
+    return make(universe=dict(team=None), entry=entry, exit=exits, risk=risk)
+
+
+def test_a_preview_counts_what_the_strategy_already_holds():
+    svc = service(FakeVenue(q(0.6, 0.61, market_id="A-LAL"), q(0.6, 0.61, market_id="B-NYK")))
+    sid = svc._store.create(league(max_open_positions=1), "test", T0)
+    svc._store.activate(sid, 1, T0, None)
+    svc._store.record_entry(sid, 1, q(0.6, 0.61, market_id="A-LAL"), Fill(100, D(61), D(1)), "test")
+    p = svc.preview(sid)
+    assert (p.holding, list(p.would_buy), p.held_back) == (1, [], {"too many open positions": 1})
+    assert len(svc.status(sid).positions) == 1 and svc.latest(sid).number == 1
+
+
+def test_a_preview_says_when_the_daily_loss_stops_entries():
+    svc = service(FakeVenue(q(0.6, 0.61, market_id="B-NYK")))
+    sid = svc._store.create(league(max_daily_loss_usd=50), "test", T0)
+    lost = q(0.6, 0.61, market_id="A-LAL")
+    svc._store.record_entry(sid, 1, lost, Fill(100, D(61), D(1)), "test")
+    [held] = svc._store.positions(sid)
+    svc._store.record_exit(held, Fill(100, D(0), D(0)), T0, "settled at 0", settled=True)
+    p = svc.preview(sid)
+    assert not p.would_buy and p.held_back == {"daily loss reached $50": 1}
+    assert svc.status(sid).strategy.status == "draft"

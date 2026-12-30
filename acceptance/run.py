@@ -130,6 +130,7 @@ def halftime_spec() -> StrategySpec:
                 "max_entries_per_market": 1,
                 "max_spread": 0.05,
                 "max_slippage": 0.02,
+                "one_team_per_game": True,
             },
         }
     )

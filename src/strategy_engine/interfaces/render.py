@@ -21,6 +21,9 @@ WHERE = {
 }
 
 
+MARKET_ID = re.compile(r"\bKX[A-Z]+-\d\d[A-Z]{3}\d\d[A-Z]+-[A-Z]+\b|\b\w+-\w+-\w+-\d{4}-\d\d-\d\d#\w+")
+
+
 def condition(c: Condition) -> str:
     match c:
         case PriceLevel():
@@ -67,6 +70,8 @@ def strategy_rows(s: StrategySpec) -> list[tuple[str, str]]:
     limits = f"{r.max_open_positions} open, {r.max_entries_per_market} per market, "
     limits += f"spread up to {r.max_spread * 100:g}¢, slippage up to {r.max_slippage * 100:g}¢"
     rows.append(("Limits", limits))
+    if r.one_team_per_game:
+        rows.append(("Limits", "never both teams of a game at once"))
     if r.min_volume_24h:
         rows.append(
             ("Limits", f"at least {r.min_volume_24h:g} of 24h volume, as {u.venue.title()} reports it")
@@ -96,9 +101,12 @@ def preview(p: Preview) -> str:
     names = ", ".join(m.id for m in p.markets[:3]) + (" and more" if len(p.markets) > 3 else "")
     out = [f"Matches {len(p.markets)} open market(s){': ' + names if names else ''}"]
     out += [f"  Data: {x}" for x in p.sources]
+    if p.holding:
+        out.append(f"  Holds {p.holding} already.")
     out.append(f"  {len(p.would_buy)} would be bought right now.")
     for x in p.would_buy:
         out.append(f"  {x.qty} {x.market_id} at {x.entry_price:.2f}, cost ${x.cost:.2f}. {x.entry_reason}")
+    out += [f"  Held back in {n} market(s): {reason}" for reason, n in p.held_back.items()]
     if p.needs_live_history:
         out.append("  Price changes need a few minutes of live quotes, so they never show up here.")
     return "\n".join(out)
@@ -177,6 +185,11 @@ def market(market_id: str) -> str:
         versus = f" vs {others[0]}" if len(others) == 1 else ""
         return f"{team}{versus}, {day:%b} {day.day}"
     return market_id
+
+
+def readable(text: str) -> str:
+    """The same text with every market id in it replaced by its title."""
+    return MARKET_ID.sub(lambda m: market(m[0]), text)
 
 
 def account(a: AccountStatus) -> str:

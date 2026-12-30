@@ -4,12 +4,15 @@ import { cents, money, plural, wholeDollars } from './format'
 import { resultLine } from './Overview'
 import { Trades } from './Trades'
 
-export function PreviewCard({ result }: { result: Preview }) {
+export function PreviewCard({ result, paused }: { result: Preview; paused: boolean }) {
   return (
     <section>
       <h2>Markets and data</h2>
       <p>
-        Matches {plural(result.markets.length, 'open market')}. Would buy {result.would_buy.length} right now.
+        Matches {plural(result.markets.length, 'open market')}
+        {result.holding > 0 && `, holds ${result.holding}`}. Would buy {result.would_buy.length}{' '}
+        {result.holding > 0 && 'more '}
+        {paused ? 'if resumed' : 'right now'}.
       </p>
       {result.would_buy.length > 0 && (
         <ul className="plain">
@@ -21,6 +24,9 @@ export function PreviewCard({ result }: { result: Preview }) {
         </ul>
       )}
       <ul className="notes">
+        {result.held_back.map((x) => (
+          <li key={x}>{x}</li>
+        ))}
         {result.sources.map((x) => (
           <li key={x}>{x}</li>
         ))}

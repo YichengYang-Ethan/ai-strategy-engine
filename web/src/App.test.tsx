@@ -32,7 +32,7 @@ beforeEach(() => {
     'GET /api/strategies': [summary], 'GET /api/account': account, 'GET /api/overview': overview,
     'GET /api/board': { ts: 1, games: [game], missing: [] }, 'GET /api/strategies/7': detail,
     'POST /api/strategies/7/activate?version=2': detail,
-    'POST /api/strategies/7/preview': { markets: ['G-LAL'], sources: ['ESPN: start times'], would_buy: [], needs_live_history: false },
+    'POST /api/strategies/7/preview': { markets: ['G-LAL'], sources: ['ESPN: start times'], holding: 5, would_buy: [], held_back: ['Held back in 28 market(s): too many open positions'], needs_live_history: false },
     'POST /api/strategies/7/backtest': [
       { version: 2, games: 3, quotes: 9, trades: [], winners: 0, pnl: 0, curve: [], notes: [], explanation: 'Raised the spread limit.' },
     ],
@@ -85,6 +85,8 @@ test('a new draft is matched to markets and tested once, without being asked', a
   fireEvent.click(screen.getByText('Send'))
   expect(await screen.findByText('Raised the spread limit.')).toBeTruthy()
   expect(screen.getByText('ESPN: start times')).toBeTruthy()
+  expect(screen.getByText('Matches 1 open market, holds 5. Would buy 0 more right now.')).toBeTruthy()
+  expect(screen.getByText('Held back in 28 market(s): too many open positions')).toBeTruthy()
   expect(asked.filter((x) => x.endsWith('/backtest'))).toHaveLength(1)
 })
 

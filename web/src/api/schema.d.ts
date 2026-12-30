@@ -418,8 +418,12 @@ export interface components {
             markets: string[];
             /** Sources */
             sources: string[];
+            /** Holding */
+            holding: number;
             /** Would Buy */
             would_buy: components["schemas"]["PositionView"][];
+            /** Held Back */
+            held_back: string[];
             /** Needs Live History */
             needs_live_history: boolean;
         };

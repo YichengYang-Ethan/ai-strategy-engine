@@ -42,6 +42,7 @@ class Block(StrEnum):
     ALREADY_TRADED = "market already traded"
     SPREAD = "spread too wide"
     VOLUME = "24h volume too low or unknown"
+    OTHER_TEAM = "already holds the other team"
     OPEN_POSITIONS = "too many open positions"
     DAILY_EXPOSURE = "daily exposure reached"
     NO_FILL = "no fill within the price limit"

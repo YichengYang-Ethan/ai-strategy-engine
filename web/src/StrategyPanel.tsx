@@ -138,7 +138,7 @@ export function StrategyPanel({ detail, job, realMoney, onChange }: Props) {
         </div>
       </section>
 
-      {preview && <PreviewCard result={preview} />}
+      {preview && <PreviewCard result={preview} paused={summary.status === 'paused'} />}
       <BacktestCard rounds={rounds} sid={id} />
 
       {live && (

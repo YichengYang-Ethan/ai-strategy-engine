@@ -10,6 +10,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 
 from .calendar import trading_day
+from .fills import Fill
 from .records import Event
 
 SKIPPED = "skipped"
@@ -29,6 +30,11 @@ class Entry:
         more = len(self.markets) - NAMED
         names = ", ".join(self.markets[:NAMED]) + (f" and {more} more" if more > 0 else "")
         return f"{self.kind}: {self.detail} ({names})"
+
+
+def trade(fill: Fill, market_id: str, why: str) -> str:
+    cents = f"{fill.avg * 100:.2f}".rstrip("0").rstrip(".")
+    return f"{fill.qty} {market_id} at {cents}¢, fee ${fill.fee:.2f}. {why}"
 
 
 def held_back(market_id: str, reason: str) -> str:

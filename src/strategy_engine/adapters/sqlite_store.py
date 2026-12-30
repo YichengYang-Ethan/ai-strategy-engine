@@ -7,6 +7,7 @@ from collections.abc import Mapping, Sequence
 from decimal import Decimal
 from pathlib import Path
 
+from ..domain import journal
 from ..domain.calendar import trading_day
 from ..domain.fills import Fill
 from ..domain.market import League, Quote, Venue
@@ -91,6 +92,11 @@ class SqliteStore:
                     self._db.execute(statement)
             self._db.execute(f"PRAGMA user_version={len(MIGRATIONS)}")
 
+    def snapshot(self) -> SqliteStore:
+        copy = SqliteStore()
+        self._db.backup(copy._db)
+        return copy
+
     # strategies and versions
     def create(self, spec: StrategySpec, request: str, now: int) -> int:
         with self._db:
@@ -166,7 +172,7 @@ class SqliteStore:
                     (sid, version, m.venue, m.league, m.id, m.event_id, *held, str(fill.avg), now, why),
                 )
                 self._order(f"{sid}:{m.id}:entry:{nth}", int(cur.lastrowid or 0), "buy", fill, now, why)
-                text = f"{fill.qty} {m.id} at {fill.avg:.4f}, fee ${fill.fee}. {why}"
+                text = journal.trade(fill, m.id, why)
                 self._log(sid, now, "bought", text)
                 self._db.execute("DELETE FROM tickets WHERE id=?", (ticket,))
         except sqlite3.IntegrityError:
@@ -186,7 +192,7 @@ class SqliteStore:
                 (left, str(proceeds), None if left else now, why, pos.id),
             )
             self._order(f"{pos.id}:exit:{nth}", pos.id, "settle" if settled else "sell", fill, now, why)
-            text = f"{fill.qty} {pos.market_id} at {fill.avg:.4f}, fee ${fill.fee}. {why}"
+            text = journal.trade(fill, pos.market_id, why)
             self._log(pos.strategy_id, now, "settled" if settled else "sold", text)
             self._db.execute("DELETE FROM tickets WHERE id=?", (ticket,))
 

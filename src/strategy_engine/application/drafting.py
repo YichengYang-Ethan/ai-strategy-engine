@@ -64,7 +64,9 @@ Conventions:
 - "Drops below 35%" means the ask is under 0.35 at that moment. Record this in assumptions.
 - If the user did not state a limit, use these and list the ones that matter in assumptions: entry_match all,
   max_open_positions 1 for one team and 5 for a whole league, max_entries_per_market 1, max_spread 0.05,
-  max_slippage 0.02. Leave the other limits null.
+  max_slippage 0.02, one_team_per_game true. Leave the other limits null.
+- one_team_per_game: only one team can win, so holding both locks in a loss. For a whole league say in assumptions that
+  it won't buy a team while it holds the opponent. Set it to false only if the user wants both sides.
 - Do not add an exit the user did not ask for. If there is no stop loss, say so in assumptions.
 - "Low liquidity" with no number: use min_volume_24h 1000 and say so in assumptions. The unit is the
   venue's own reported volume.

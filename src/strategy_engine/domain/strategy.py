@@ -95,6 +95,10 @@ class Risk(Strict):
     max_daily_exposure_usd: float | None = Field(None, gt=0)
     max_open_positions: int = Field(ge=1, le=50)
     max_entries_per_market: int = Field(ge=1, le=20)
+    one_team_per_game: bool = Field(
+        False,
+        description="Don't buy a team while holding its opponent. False for rules approved before this existed",
+    )
     min_volume_24h: float | None = Field(None, ge=0, description="24h volume in the venue's own unit")
     max_spread: float = Field(ge=0.01, le=0.50)
     max_slippage: float = Field(ge=0.0, le=0.10, description="How far above the signal ask an entry may fill")

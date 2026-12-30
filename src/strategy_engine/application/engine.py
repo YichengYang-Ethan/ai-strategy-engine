@@ -124,6 +124,8 @@ class Engine:
             return Block.ALREADY_TRADED
         if spec.schedule and any(trading_day(p.opened_at) == day for p in here):
             return Block.ALREADY_TRADED
+        if r.one_team_per_game and self._exposure.holds_opponent(sid, q.market):
+            return Block.OTHER_TEAM
         if q.bid is None or q.ask is None or q.ask - q.bid > dec(r.max_spread):
             return Block.SPREAD
         if r.min_volume_24h and (q.volume_24h is None or q.volume_24h < dec(r.min_volume_24h)):

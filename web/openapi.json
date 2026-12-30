@@ -1063,12 +1063,23 @@
       "type": "array",
       "title": "Sources"
      },
+     "holding": {
+      "type": "integer",
+      "title": "Holding"
+     },
      "would_buy": {
       "items": {
        "$ref": "#/components/schemas/PositionView"
       },
       "type": "array",
       "title": "Would Buy"
+     },
+     "held_back": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Held Back"
      },
      "needs_live_history": {
       "type": "boolean",
@@ -1079,7 +1090,9 @@
     "required": [
      "markets",
      "sources",
+     "holding",
      "would_buy",
+     "held_back",
      "needs_live_history"
     ],
     "title": "PreviewView"

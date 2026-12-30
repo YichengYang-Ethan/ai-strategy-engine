@@ -47,7 +47,9 @@ class NotAllowed(ValueError):
 class Preview:
     markets: Sequence[Market]  # the contracts the strategy matches now
     sources: Sequence[str]
+    holding: int  # contracts it has a position in
     would_buy: Sequence[Position]
+    held_back: Mapping[str, int]  # limit -> how many markets it stopped
     needs_live_history: bool
 
 
@@ -158,17 +160,29 @@ class Service:
         return self._store.version(sid)
 
     def preview(self, sid: int) -> Preview:
-        """What the entry rule would pick at this moment, as if any scan were due now. Saves nothing."""
+        """What the latest version would buy at this moment, given what the strategy holds and has done today.
+
+        A scan counts as due and a pause as lifted. It runs on a copy, so nothing is saved.
+        """
         spec = self.latest(sid).spec.model_copy(update={"schedule": None})
-        venue, now, store = self._venues[spec.universe.venue], self._clock(), self._scratch()
+        venue, now, store = self._venues[spec.universe.venue], self._clock(), self._store.snapshot()
         wanted = select(self._open(spec, now), spec.universe)
-        tmp = store.create(spec, "preview", now)
-        store.activate(tmp, 1, now, None)
+        number = store.revise(sid, spec, "preview", now)
+        store.activate(sid, number, now, None)
+        before = store.positions(sid)
+        held = {p.market_id for p in before if p.is_open}
+        fresh = [q for q in wanted if q.market.id not in held]
         engine = Engine(store, lambda q: venue.book(q.market))
-        for q in wanted:
-            engine.step(tmp, 1, spec, q, entries_on=True)
+        for q in fresh:
+            engine.step(sid, number, spec, q, entries_on=True)
+        bought = store.positions(sid)[len(before) :]
+        held_back = Counter(str(reason) for _, _, reason in engine.blocked)
+        after = store.strategy(sid)
+        if after.status is StrategyStatus.PAUSED:  # today's loss had already reached its limit
+            held_back[after.reason or "paused"] = len(fresh)
+        store.close()
         moves = any(isinstance(c, PriceChange) for c in spec.entry)
-        return Preview([q.market for q in wanted], _sources(spec), store.positions(tmp), moves)
+        return Preview([q.market for q in wanted], _sources(spec), len(held), bought, held_back, moves)
 
     def backtest(self, sid: int, games: int | None = None) -> Result:
         spec = self.latest(sid).spec
