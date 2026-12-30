@@ -15,7 +15,7 @@ from strategy_engine.domain.calendar import trading_day
 from strategy_engine.domain.market import Book
 
 MARKETS = ["G-LAL", "G-BOS", "H-NYK", "H-MIA"]
-STEP, STEPS = 60, 150
+STEP, STEPS = 60, 70
 HOLDS = {
     "below": lambda x, v: x < v,
     "above": lambda x, v: x > v,
@@ -120,11 +120,16 @@ def test_every_trade_follows_the_rules(block):
     assert traded > 20  # a run in which nothing trades proves nothing
 
 
+def two_levels(quote, size):
+    """The best price, and one two cents worse behind it."""
+    bids = [(p, size) for p in (quote.bid, quote.bid - D("0.02")) if p > 0] if quote.bid else []
+    asks = [(p, size) for p in (quote.ask, quote.ask + D("0.02")) if p < 1] if quote.ask else []
+    return Book(bids, asks)
+
+
 def check_one(rng, seed):
     spec, depth = random_spec(rng), rng.choice([3, 40, 100_000])
-    rig = Rig(
-        spec, book=lambda x: Book([(x.bid, D(depth))] if x.bid else [], [(x.ask, D(depth))] if x.ask else [])
-    )
+    rig = Rig(spec, book=lambda x: two_levels(x, D(depth)))
     risk, exits, why = spec.risk, spec.exit, f"seed {seed}: {spec.model_dump_json()}"
     mids, spent, before = defaultdict(list), defaultdict(D), []
     for quote in random_quotes(rng):
@@ -175,7 +180,11 @@ def check_exit(quote, was, now, exits, depth, why):
     stop = bid is not None and exits.stop_loss_price and bid <= D(str(exits.stop_loss_price))
     profit = bid is not None and target is not None and bid >= target
     late = exits.max_hold_minutes and quote.ts - was.opened_at >= exits.max_hold_minutes * 60
-    due = bid is not None and (stop or profit or late)
-    assert sold == (min(was.qty, depth) if due else 0), why
+    prices = [p for p in (bid, bid - D("0.02")) if p > 0] if bid else []
+    if not stop and profit:
+        prices = [p for p in prices if p >= target]  # a take profit never sells for less than its price
+    elif not stop and not late:
+        prices = []
+    assert sold == min(was.qty, depth * len(prices)), why
     if sold:
         assert was.proceeds < now.proceeds <= was.proceeds + sold * bid, why

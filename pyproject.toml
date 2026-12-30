@@ -36,6 +36,7 @@ line-length = 110
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "SIM", "RUF", "PTH", "TRY004", "TRY400"]
 ignore = ["E501"]  # the formatter wraps code, long strings may stay long
+per-file-ignores = { "acceptance/phrases.py" = ["RUF001"] }  # some phrases are in Chinese
 
 [tool.mypy]
 strict = true
