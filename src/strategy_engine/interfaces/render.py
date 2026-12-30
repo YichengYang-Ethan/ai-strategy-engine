@@ -10,7 +10,7 @@ from ..application.backtest import Result
 from ..application.drafting import Reply
 from ..application.service import AccountStatus, Activation, Preview, Round, Status
 from ..domain.account import AccountKind
-from ..domain.records import Event
+from ..domain.journal import Entry
 from ..domain.rules import words
 from ..domain.strategy import Condition, HalftimeScore, PregamePrice, PriceChange, PriceLevel, StrategySpec
 
@@ -161,8 +161,8 @@ def status(s: Status) -> str:
     return "\n".join(out)
 
 
-def events(rows: Sequence[Event]) -> str:
-    return "\n".join(f"  {e.kind}: {e.detail}" for e in rows)
+def events(rows: Sequence[Entry]) -> str:
+    return "\n".join(f"  {e}" for e in rows)
 
 
 def market(market_id: str) -> str:

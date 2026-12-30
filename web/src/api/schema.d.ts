@@ -308,6 +308,8 @@ export interface components {
             kind: string;
             /** Detail */
             detail: string;
+            /** Markets */
+            markets: string[];
         };
         /** GameView */
         GameView: {

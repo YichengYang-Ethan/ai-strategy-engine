@@ -150,6 +150,22 @@ test('a trade opens to its price chart', async () => {
   expect(screen.getByText('Stop 20¢')).toBeTruthy()
 })
 
+test('markets held back for one reason are one line in the log', async () => {
+  answers['GET /api/strategies/7'] = {
+    ...detail,
+    events: [
+      { ts: 2, kind: 'skipped', detail: 'too many open positions', markets: ['SAS vs CHA, Dec 31', 'MIN vs IND, Jan 2'] },
+      { ts: 2, kind: 'skipped', detail: 'spread too wide', markets: ['WAS vs LAC, Jan 3'] },
+      { ts: 1, kind: 'bought', detail: '123 DET', markets: [] },
+    ],
+  }
+  render(<App />)
+  fireEvent.click(await screen.findByText('Lakers dip'))
+  expect(await screen.findByText('2 markets: too many open positions')).toBeTruthy()
+  expect(screen.getByText('WAS vs LAC, Jan 3: spread too wide')).toBeTruthy()
+  expect(screen.getByText('123 DET')).toBeTruthy()
+})
+
 test('there is always exactly one message box', async () => {
   answers['GET /api/strategies'] = [{ ...summary, id: 1 }]
   answers['GET /api/strategies/1'] = { ...detail, summary: { ...summary, id: 1 } }

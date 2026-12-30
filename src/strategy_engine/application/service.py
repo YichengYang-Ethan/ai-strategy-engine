@@ -12,10 +12,11 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from decimal import Decimal
 
+from ..domain import journal
 from ..domain.account import AccountKind, Permit
 from ..domain.calendar import trading_day
 from ..domain.market import League, Market, Quote, Venue
-from ..domain.records import Event, Heartbeat, Mark, Position, Strategy, StrategyStatus, Version
+from ..domain.records import Heartbeat, Mark, Position, Strategy, StrategyStatus, Version
 from ..domain.rules import exit_prices
 from ..domain.strategy import PriceChange, StrategySpec
 from ..ports import Clock, Exchange, LanguageModel, MarketData, ScoreFeed, SourceUnavailable, StrategyStore
@@ -33,6 +34,9 @@ MAX_FIXES = 2  # rounds of repair before the result is shown as it is
 
 
 CHART_BEFORE, CHART_MAX = 1800, 3 * 86400  # seconds of price history around a trade
+
+
+LOG_DEPTH = 2000  # stored events that are read to fill the log
 
 
 class NotAllowed(ValueError):
@@ -117,6 +121,8 @@ class Service:
         reply = respond(self._model, history, current, self._known_teams(), state)
         said, now = "\n".join(text for who, text in history if who == "user"), self._clock()
         if reply.action == "draft" and reply.spec:
+            if sid and reply.spec == current:
+                return self._unchanged(sid), sid
             if sid:
                 self._store.revise(sid, reply.spec, said, now)
             else:
@@ -126,6 +132,15 @@ class Service:
         elif sid and reply.action == "resume":
             self.resume(sid)
         return reply, sid
+
+    def _unchanged(self, sid: int) -> Reply:
+        """The model wrote the same strategy again, so there is no new version to save, test or approve."""
+        s, latest = self.status(sid), self.latest(sid).number
+        if s.strategy.live_version == latest:
+            text = f"Nothing changed. Version {latest} is {s.strategy.status}."
+        else:
+            text = f"Nothing changed. Version {latest} is ready and starts when you activate it."
+        return Reply(action="status", message=text, questions=[], assumptions=[], spec=None)
 
     def _known_teams(self) -> Teams:
         if self._teams is None:
@@ -288,8 +303,8 @@ class Service:
     def all_status(self) -> list[Status]:
         return [self.status(s.id) for s in self._store.strategies()]
 
-    def events(self, sid: int, limit: int = 20) -> Sequence[Event]:
-        return self._store.events(sid, limit)
+    def events(self, sid: int, limit: int = 20) -> Sequence[journal.Entry]:
+        return journal.read(self._store.events(sid, LOG_DEPTH), limit)
 
     def exit_prices(self, p: Position) -> tuple[Decimal | None, Decimal | None]:
         """(take profit, stop loss) under the version the position was opened with."""
@@ -327,7 +342,7 @@ def _sources(spec: StrategySpec) -> list[str]:
     return out
 
 
-def _state_for_model(s: Status, events: Sequence[Event]) -> str:
+def _state_for_model(s: Status, events: Sequence[journal.Entry]) -> str:
     """The facts the model may quote when the user asks how a strategy is doing."""
 
     def money(x: Decimal | None) -> str:
@@ -358,6 +373,6 @@ def _state_for_model(s: Status, events: Sequence[Event]) -> str:
             "total_pnl": money(total),
             "trades": len(s.positions),
             "last_positions": positions,
-            "last_events": [f"{e.kind}: {e.detail}" for e in events[-10:]],
+            "last_events": [str(e) for e in events[-10:]],
         }
     )

@@ -677,13 +677,21 @@
      "detail": {
       "type": "string",
       "title": "Detail"
+     },
+     "markets": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Markets"
      }
     },
     "type": "object",
     "required": [
      "ts",
      "kind",
-     "detail"
+     "detail",
+     "markets"
     ],
     "title": "EventView"
    },

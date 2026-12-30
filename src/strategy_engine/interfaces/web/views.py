@@ -12,7 +12,8 @@ from ...application.backtest import Result
 from ...application.board import BoardGame, BoardView
 from ...application.service import AccountStatus, Preview, Round, Status
 from ...domain.account import AccountKind
-from ...domain.records import Event, Heartbeat, Mark, Position, StrategyStatus
+from ...domain.journal import Entry
+from ...domain.records import Heartbeat, Mark, Position, StrategyStatus
 from ...domain.strategy import StrategySpec
 from .. import render
 
@@ -70,6 +71,7 @@ class EventView(BaseModel):
     ts: int
     kind: str
     detail: str
+    markets: list[str]  # the ones a limit held back, when that is what happened
 
 
 class StrategyDetail(BaseModel):
@@ -231,7 +233,7 @@ def _position(s: Status, p: Position, exits: Exits) -> PositionView:
 
 
 def detail(
-    s: Status, draft: SpecView | None, events: list[Event], exits: Callable[[Position], Exits]
+    s: Status, draft: SpecView | None, events: list[Entry], exits: Callable[[Position], Exits]
 ) -> StrategyDetail:
     rows = [_position(s, p, exits(p)) for p in reversed(s.positions)]
     live = s.strategy.live_version
@@ -241,7 +243,10 @@ def detail(
         draft=draft,
         positions=rows,
         curve=curve(s.positions),
-        events=[EventView(ts=e.ts, kind=e.kind, detail=e.detail) for e in reversed(events)],
+        events=[
+            EventView(ts=e.ts, kind=e.kind, detail=e.detail, markets=[render.market(m) for m in e.markets])
+            for e in reversed(events)
+        ],
     )
 
 

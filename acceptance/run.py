@@ -161,6 +161,10 @@ def price_and_edit(r: Report, c: Chat) -> None:
     ok = ok and (s.exit.take_profit_price, s.exit.stop_loss_price) == (0.60, 0.20)
     r.check("1 Price", "Strategy says what the user said", ok, f"{levels(s)}, ${s.position_usd:g}, exits {s.exit.take_profit_price}/{s.exit.stop_loss_price}")  # fmt: skip
     tested(r, "1 Price", c)
+    before = c.detail()["draft"]["version"]
+    c.say("Yes")
+    after = c.detail()["draft"]["version"]
+    r.check("1 Price", "Saying yes to a draft does not make another version", before == after, f"version {before}, then {after}")  # fmt: skip
     r.check(
         "1 Price",
         "Nothing runs before approval",

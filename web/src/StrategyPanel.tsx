@@ -12,6 +12,20 @@ export type Job = { what: 'test' | 'preview' | 'backtest'; number: number }
 
 type Props = { detail: Detail; job: Job | null; realMoney: boolean; onChange: () => Promise<void> }
 
+/** Markets that a limit held back share one line, so they don't bury the trades. */
+function LogText({ entry }: { entry: Detail['events'][number] }) {
+  const { detail, markets } = entry
+  if (markets.length < 2) return <span>{markets.length ? `${markets[0]}: ${detail}` : detail}</span>
+  return (
+    <details>
+      <summary>
+        {plural(markets.length, 'market')}: {detail}
+      </summary>
+      {markets.join('; ')}
+    </details>
+  )
+}
+
 export function StrategyPanel({ detail, job, realMoney, onChange }: Props) {
   const { summary, live, draft, positions, events, curve } = detail
   const id = summary.id
@@ -148,7 +162,7 @@ export function StrategyPanel({ detail, job, realMoney, onChange }: Props) {
         <ul className="log">
           {events.map((e, i) => (
             <li key={i}>
-              <time>{time(e.ts)}</time> <b>{e.kind}</b> <span>{e.detail}</span>
+              <time>{time(e.ts)}</time> <b>{e.kind}</b> <LogText entry={e} />
             </li>
           ))}
         </ul>

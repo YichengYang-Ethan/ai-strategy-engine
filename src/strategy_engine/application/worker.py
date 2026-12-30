@@ -8,6 +8,7 @@ from collections import defaultdict
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 
+from ..domain import journal
 from ..domain.calendar import SCAN_WINDOW, seconds_since_scan, trading_day
 from ..domain.market import League, Quote, Venue
 from ..domain.records import Heartbeat, Mark, Strategy, StrategyStatus
@@ -149,7 +150,7 @@ class Worker:
         """Tell the user once per market when the rule came true and a limit stopped the entry."""
         for key in self._engine.blocked.keys() - self._told:
             sid, market_id, reason = key
-            self._store.log(sid, now, "skipped", f"{market_id}: {reason}")
+            self._store.log(sid, now, journal.SKIPPED, journal.held_back(market_id, reason))
             self._told.add(key)
 
     def _note_scan(self, job: Job, now: int, markets: int) -> None:

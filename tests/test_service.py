@@ -7,6 +7,7 @@ from test_drafting import Scripted, reply
 
 from strategy_engine.adapters.sqlite_store import SqliteStore
 from strategy_engine.application.service import NotAllowed, Service
+from strategy_engine.domain import journal
 from strategy_engine.domain.fills import Fill
 from strategy_engine.domain.market import Bar
 from strategy_engine.domain.records import Mark
@@ -26,12 +27,24 @@ def test_chat_drafts_and_only_activate_starts_it():
 
 
 def test_an_edit_waits_for_activation():
-    svc = service(FakeVenue(q(0.33, 0.34)), reply(), reply())
+    half = json.loads(make(position_usd=50).model_dump_json())
+    svc = service(FakeVenue(q(0.33, 0.34)), reply(), reply(spec=half))
     _, sid = svc.chat([("user", "buy the Lakers")], None)
     svc.activate(sid)
     svc.chat([("user", "half the size")], sid)
     s = svc.status(sid)
     assert s.strategy.live_version == 1 and s.draft_version == 2
+
+
+def test_agreeing_with_a_draft_does_not_make_another_version():
+    svc = service(FakeVenue(q(0.33, 0.34)), reply(), reply(), reply())
+    _, sid = svc.chat([("user", "buy the Lakers")], None)
+    answer, same = svc.chat([("user", "yes")], sid)
+    assert same == sid and svc.latest(sid).number == 1
+    assert answer.action == "status" and "Version 1 is ready" in answer.message
+    svc.activate(sid)
+    answer, _ = svc.chat([("user", "yes")], sid)
+    assert svc.latest(sid).number == 1 and "Version 1 is active" in answer.message
 
 
 def test_preview_leaves_no_trace():
@@ -102,6 +115,18 @@ def test_open_positions_are_valued_at_the_last_bid():
     assert svc.status(sid).value(p) is None
     svc._store.save_marks([Mark("G-LAL", T0, D("0.40"))])
     assert svc.status(sid).value(p) == D(5)
+
+
+def test_held_back_markets_do_not_push_the_trades_out_of_the_log():
+    svc = service(FakeVenue(q(0.33, 0.34)), reply(action="status", spec=None))
+    sid = svc._store.create(make(), "test", T0)
+    svc._store.log(sid, T0, "bought", "10 G-LAL")
+    for i in range(130):
+        svc._store.log(sid, T0, journal.SKIPPED, journal.held_back(f"G-{i}", "too many open positions"))
+    bought, skipped = svc.events(sid)
+    assert bought.kind == "bought" and len(skipped.markets) == 130
+    svc.chat([("user", "why did it buy?")], sid)
+    assert "bought: 10 G-LAL" in svc._model.prompts[0]
 
 
 def test_the_model_sees_real_results_when_asked_about_them():

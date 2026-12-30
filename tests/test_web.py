@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
-from support import T0, FakeScores, FakeVenue, q
+from support import T0, FakeScores, FakeVenue, make, q
 from test_drafting import Scripted, reply
 
 from strategy_engine.adapters.sqlite_store import SqliteStore
@@ -15,12 +15,13 @@ from strategy_engine.interfaces.web.app import create_app
 from strategy_engine.interfaces.web.schema import schema
 
 SAY = {"turns": [{"who": "user", "text": "buy the Lakers"}]}
+HALF = make(position_usd=50).model_dump(mode="json")
 
 
 @pytest.fixture
 def web(tmp_path, monkeypatch):
     monkeypatch.setattr(daemon, "start", lambda _: "")
-    venue, model = FakeVenue(q(0.33, 0.34)), Scripted(reply(), reply())
+    venue, model = FakeVenue(q(0.33, 0.34)), Scripted(reply(), reply(spec=HALF))
 
     def make_service():
         store = SqliteStore(tmp_path / "s.db")
