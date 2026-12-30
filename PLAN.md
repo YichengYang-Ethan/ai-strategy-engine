@@ -87,10 +87,9 @@ As of 2026-12-29 all eight steps are built. [docs/acceptance.md](docs/acceptance
 - A restart clears the recent prices, so a momentum rule waits until its window has filled again.
 - Quotes are polled over REST. A websocket feed is a later step.
 
-## Open questions for Kosmos
+## Defaults chosen where the brief is open
 
-1. When is this due, and is a live demo or a repo preferred?
-2. Should this plug into Strategies in Zero? If so, what does a strategy look like internally?
-3. Is there a live score feed to use?
-
-Defaults until answered: Kalshi unless the user names Polymarket, a standalone app with tool-shaped functions, the paper account.
+- A standalone app. The agent's functions are shaped like tools, so they can plug into Strategies in Zero later.
+- Kalshi unless the user names Polymarket.
+- Live scores from ESPN's public scoreboard. A paid feed would replace one adapter.
+- The paper account.
