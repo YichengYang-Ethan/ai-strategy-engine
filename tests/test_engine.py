@@ -291,3 +291,12 @@ def test_only_after_start_waits_for_the_game_to_be_played():
     assert at(140, GameState.FINAL) == []
     assert rig.feed(q(0.30, 0.31, t=150)) == []  # nothing known about the game
     assert len(at(160, GameState.LIVE)) == 1
+
+
+def test_a_new_market_filling_up_is_not_a_rising_price():
+    """Kalshi, DET against SAC, 2027-01-01: bids arrived over four minutes and the ask never left 71 cents."""
+    rig = Rig(momentum())
+    for t, bid in ((0, 0.30), (60, 0.52), (120, 0.61), (180, 0.69), (240, 0.70), (300, 0.70)):
+        assert rig.feed(q(bid, 0.71, t=t)) == []
+    rig.feed(q(0.70, 0.71, t=480))
+    assert len(rig.feed(q(0.82, 0.83, t=780))) == 1  # a real move from a tight quote still counts

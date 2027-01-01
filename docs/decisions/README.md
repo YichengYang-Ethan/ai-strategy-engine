@@ -17,3 +17,4 @@ One page per choice that would be expensive to reverse: what was chosen, why, an
 | [0011](0011-running-unattended.md) | One worker, one loop per venue, exits first |
 | [0012](0012-one-team-per-game.md) | One team per game |
 | [0013](0013-words-to-rules.md) | Checking that words become the right rules |
+| [0014](0014-a-move-needs-two-real-prices.md) | A move needs two real prices |

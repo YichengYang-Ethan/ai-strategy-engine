@@ -108,7 +108,8 @@ def rule_holds(spec, quote, mids):
             hits.append(HOLDS[c.op](quote.ask, D(str(c.value))))
         else:
             window = c.window_minutes * 60
-            old = [m for t, m in mids if quote.ts - window - 90 <= t <= quote.ts - window]
+            limit = D(str(spec.risk.max_spread))
+            old = [m for t, m, wide in mids if -90 <= t - (quote.ts - window) <= 0 and wide <= limit]
             move = mids[-1][1] - old[-1] if old else D(0)
             hits.append((move if c.op == "up_more_than" else -move) > D(str(c.points)))
     return all(hits) if spec.entry_match == "all" else any(hits)
@@ -137,7 +138,7 @@ def check_one(rng, seed):
     for quote in random_quotes(rng):
         m, was_active = quote.market.id, rig.status == "active"
         if quote.mid is not None:
-            mids[m].append((quote.ts, quote.mid))
+            mids[m].append((quote.ts, quote.mid, quote.ask - quote.bid))
         blocked = sum(rig.engine.blocked.values())
         after = rig.feed(quote)
         held = next((p for p in before if p.market_id == m and p.is_open), None)

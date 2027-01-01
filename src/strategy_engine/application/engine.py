@@ -28,18 +28,18 @@ class Engine:
         self._store, self._exposure = store, Exposure(store)
         self._desk = desk or PaperDesk(store)
         self._book_for = book_for
-        self._mids: dict[str, deque[tuple[int, Decimal]]] = defaultdict(deque)
+        self._mids: dict[str, deque[tuple[int, Decimal, Decimal]]] = defaultdict(deque)
         self._bids: dict[str, Decimal] = {}
         self.blocked: Counter[tuple[int, str, Block]] = Counter()  # entries a limit stopped
 
     def observe(self, q: Quote) -> None:
         """Remember recent midpoints. Call once per quote, before stepping strategies."""
-        if q.bid is None or q.mid is None:
+        if q.bid is None or q.ask is None or q.mid is None:
             return
         self._bids[q.market.id] = q.bid
         seen = self._mids[q.market.id]
         if not seen or q.ts > seen[-1][0]:
-            seen.append((q.ts, q.mid))
+            seen.append((q.ts, q.mid, q.ask - q.bid))
         while seen[0][0] < q.ts - KEEP_MIDS:
             seen.popleft()
 
@@ -72,7 +72,8 @@ class Engine:
         day, scan = trading_day(q.ts), spec.schedule is not None
         if scan and self._store.scanned(sid, day, q.market.id):
             return
-        block, why = None, entry_reason(spec, q, self._move)
+        spread = dec(spec.risk.max_spread)
+        block, why = None, entry_reason(spec, q, lambda q, window: self._move(q, window, spread))
         if why and q.ask is not None:
             block = self._blocked_by(sid, spec, q) or self._buy(sid, version, spec, q, q.ask, why)
             if block and block is not Block.ALREADY_TRADED:
@@ -88,10 +89,15 @@ class Engine:
             return self._desk.buy(sid, version, q, fill, dec(spec.position_usd), why)
         return Block.NO_FILL
 
-    def _move(self, q: Quote, window: int) -> Decimal | None:
-        """Needs a quote from about one window ago, so a gap in the data can't look like a move."""
+    def _move(self, q: Quote, window: int, max_spread: Decimal) -> Decimal | None:
+        """Needs a quote from about one window ago, so a gap in the data can't look like a move.
+
+        That quote needs a spread the strategy would trade at. Otherwise a new market whose bids are still arriving
+        looks like a rising price.
+        """
         seen = self._mids[q.market.id]
-        old = [m for t, m in seen if q.ts - window - WINDOW_SLACK <= t <= q.ts - window]
+        then = range(q.ts - window - WINDOW_SLACK, q.ts - window + 1)
+        old = [mid for t, mid, spread in seen if t in then and spread <= max_spread]
         return seen[-1][1] - old[-1] if old else None
 
     def _daily_loss_hit(self, sid: int, spec: StrategySpec, now: int) -> bool:
