@@ -25,6 +25,7 @@ class Universe(Strict):
     team: str | None = Field(None, description="Team code such as LAL. Null means every team.")
     scope: Literal["next_game", "every_game"]
     only_before_start: bool = Field(False, description="Enter only games that have not started")
+    only_after_start: bool = Field(False, description="Enter only while the game is being played")
     starts_within_hours: int | None = Field(None, ge=1, le=336, description="Needs only_before_start")
 
 
@@ -87,6 +88,7 @@ class Exit(Strict):
     take_profit_price: float | None = Field(None, ge=0.01, le=0.99)
     take_profit_points: float | None = Field(None, ge=0.01, le=0.98, description="Gain over the entry price")
     stop_loss_price: float | None = Field(None, ge=0.01, le=0.99)
+    stop_loss_points: float | None = Field(None, ge=0.01, le=0.98, description="Loss under the entry price")
     max_hold_minutes: int | None = Field(None, ge=1)
 
 
@@ -137,7 +139,8 @@ class StrategySpec(Strict):
 
     @property
     def needs_game(self) -> bool:
-        return self.universe.only_before_start or self.needs_pregame or self.needs_halftime
+        u = self.universe
+        return u.only_before_start or u.only_after_start or self.needs_pregame or self.needs_halftime
 
     @model_validator(mode="after")
     def consistent(self) -> StrategySpec:
@@ -146,6 +149,8 @@ class StrategySpec(Strict):
             raise ValueError("stop_loss_price must be below take_profit_price")
         if ex.take_profit_price and ex.take_profit_points:
             raise ValueError("use take_profit_price or take_profit_points, not both")
+        if ex.stop_loss_price and ex.stop_loss_points:
+            raise ValueError("use stop_loss_price or stop_loss_points, not both")
         levels_bind, lows, highs = self.levels_bind, self.entry_floors, self.entry_ceilings
         strict = any(isinstance(c, PriceLevel) and c.op in (Op.BELOW, Op.ABOVE) for c in self.entry)
         if (
@@ -165,6 +170,8 @@ class StrategySpec(Strict):
             )
         if self.universe.starts_within_hours and not self.universe.only_before_start:
             raise ValueError("starts_within_hours needs only_before_start")
+        if self.universe.only_before_start and self.universe.only_after_start:
+            raise ValueError("use only_before_start or only_after_start, not both")
         in_game = self.needs_halftime or self.needs_pregame
         if in_game and (self.universe.only_before_start or self.schedule):
             raise ValueError(

@@ -128,7 +128,7 @@ class Engine:
             return Block.OTHER_TEAM
         if q.bid is None or q.ask is None or q.ask - q.bid > dec(r.max_spread):
             return Block.SPREAD
-        if past_exit(spec.exit, q.bid):
+        if past_exit(spec.exit, q.bid, q.ask):
             return Block.PAST_EXIT
         if spec.exit.take_profit_points and q.ask + dec(spec.exit.take_profit_points) >= 1:
             return Block.NO_ROOM

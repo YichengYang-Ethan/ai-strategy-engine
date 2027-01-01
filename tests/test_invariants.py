@@ -47,7 +47,7 @@ def draw_spec(rng):
         entry.append(move)
     exits = dict(
         take_profit_price=None,
-        stop_loss_price=cents(rng, 5, 60) if rng.random() < 0.5 else None,
+        stop_loss_price=cents(rng, 5, 60) if rng.random() < 0.4 else None,
         max_hold_minutes=rng.randint(2, 60) if rng.random() < 0.3 else None,
     )
     match rng.randint(0, 2):
@@ -55,6 +55,8 @@ def draw_spec(rng):
             exits["take_profit_price"] = cents(rng, 40, 95)
         case 1:
             exits["take_profit_points"] = cents(rng, 2, 20)
+    if not exits["stop_loss_price"] and rng.random() < 0.5:
+        exits["stop_loss_points"] = cents(rng, 2, 20)
     size = rng.choice([5, 20, 50, 100])
     risk = dict(
         max_open_positions=rng.randint(1, 4),
@@ -177,7 +179,9 @@ def check_exit(quote, was, now, exits, depth, why):
     sold, bid = was.qty - now.qty, quote.bid
     target = was.entry_price + D(str(exits.take_profit_points)) if exits.take_profit_points else None
     target = D(str(exits.take_profit_price)) if exits.take_profit_price else target
-    stop = bid is not None and exits.stop_loss_price and bid <= D(str(exits.stop_loss_price))
+    floor = was.entry_price - D(str(exits.stop_loss_points)) if exits.stop_loss_points else None
+    floor = D(str(exits.stop_loss_price)) if exits.stop_loss_price else floor
+    stop = bid is not None and floor is not None and bid <= floor
     profit = bid is not None and target is not None and bid >= target
     late = exits.max_hold_minutes and quote.ts - was.opened_at >= exits.max_hold_minutes * 60
     prices = [p for p in (bid, bid - D("0.02")) if p > 0] if bid else []

@@ -51,6 +51,8 @@ def strategy_rows(s: StrategySpec) -> list[tuple[str, str]]:
         rows.append(("Target", f"games that start in the next {u.starts_within_hours} hours"))
     elif u.only_before_start:
         rows.append(("Target", "games that have not started"))
+    elif u.only_after_start:
+        rows.append(("Target", "only while the game is being played"))
     if s.schedule:
         days = "every day" if len(set(s.schedule.days)) == 7 else ", ".join(s.schedule.days)
         rows.append(("When", f"one scan at {s.schedule.time} New York time, {days}"))
@@ -64,6 +66,8 @@ def strategy_rows(s: StrategySpec) -> list[tuple[str, str]]:
         rows.append(("Exit", f"take profit at {ex.take_profit_points * 100:g} points over entry"))
     if ex.stop_loss_price:
         rows.append(("Exit", f"stop when the bid falls to {ex.stop_loss_price:.0%}"))
+    if ex.stop_loss_points:
+        rows.append(("Exit", f"stop at {ex.stop_loss_points * 100:g} points under entry"))
     if ex.max_hold_minutes:
         rows.append(("Exit", f"after {ex.max_hold_minutes} min"))
     rows.append(("Exit", "otherwise hold to settlement"))

@@ -62,6 +62,10 @@ def is_time_to_look(spec: StrategySpec, q: Quote) -> bool:
             return False
         if u.starts_within_hours and q.game.start - q.ts > u.starts_within_hours * 3600:
             return False
+    if u.only_after_start:
+        playing = q.game is not None and q.game.state in (GameState.LIVE, GameState.HALFTIME)
+        if not playing or q.game is None or q.ts < q.game.start:
+            return False
     return spec.schedule is None or scan_is_due(spec.schedule, q.ts)
 
 
@@ -111,27 +115,32 @@ def highest_entry_price(spec: StrategySpec, ask: Decimal) -> Decimal:
 
 
 def exit_prices(ex: Exit, pos: Position) -> tuple[Decimal | None, Decimal | None]:
-    """(take profit, stop loss) as prices. When both kinds of take profit are set, the nearer one counts."""
+    """(take profit, stop loss) as prices. Points count from what the position really paid."""
     profits = []
     if ex.take_profit_price:
         profits.append(dec(ex.take_profit_price))
     if ex.take_profit_points:
         profits.append(pos.entry_price + dec(ex.take_profit_points))
-    return min(profits, default=None), dec(ex.stop_loss_price) if ex.stop_loss_price else None
+    stop = dec(ex.stop_loss_price) if ex.stop_loss_price else None
+    if ex.stop_loss_points:
+        stop = pos.entry_price - dec(ex.stop_loss_points)
+    return min(profits, default=None), stop
 
 
-def past_exit(ex: Exit, bid: Decimal) -> bool:
+def past_exit(ex: Exit, bid: Decimal, ask: Decimal) -> bool:
     """Whether a position bought now would be sold on the next look, for the spread and two fees."""
     stop, target = ex.stop_loss_price, ex.take_profit_price
+    if ex.stop_loss_points and ask - bid >= dec(ex.stop_loss_points):
+        return True  # the spread alone is as wide as the stop
     return bool((stop and bid <= dec(stop)) or (target and bid >= dec(target)))
 
 
 def exit_signal(ex: Exit, pos: Position, q: Quote) -> ExitSignal | None:
     """A stop or a time limit has to get out, so it takes any bid. A take profit waits for its price."""
     if q.bid is not None:
-        if ex.stop_loss_price and q.bid <= dec(ex.stop_loss_price):
-            return ExitSignal(f"stop: bid {q.bid:.2f} at or below {ex.stop_loss_price:.2f}")
-        target, _ = exit_prices(ex, pos)
+        target, stop = exit_prices(ex, pos)
+        if stop is not None and q.bid <= stop:
+            return ExitSignal(f"stop: bid {q.bid:.2f} at or below {stop:.2f}")
         if ex.take_profit_price and q.bid >= dec(ex.take_profit_price):
             return ExitSignal(f"take profit: bid {q.bid:.2f} at or above {ex.take_profit_price:.2f}", target)
         if ex.take_profit_points and q.bid >= pos.entry_price + dec(ex.take_profit_points):

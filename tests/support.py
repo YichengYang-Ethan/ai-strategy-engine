@@ -23,6 +23,9 @@ KALSHI_FEE = FeeModel(D("0.07"), D("0.0001"), ROUND_CEILING)
 NO_EXITS = dict(take_profit_price=None, stop_loss_price=None)
 
 
+ASK = "buy $100 of the Lakers every game below 35%, take profit at 60% and stop at 20%"  # what make() is
+
+
 def make(**over) -> StrategySpec:
     """The Lakers strategy, with any part replaced."""
     base = dict(

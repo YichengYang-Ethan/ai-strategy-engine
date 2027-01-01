@@ -1,4 +1,4 @@
-from support import FakeVenue, halftime, make, momentum, q
+from support import ASK, FakeVenue, halftime, make, momentum, q
 from test_drafting import reply
 from test_service import service
 
@@ -10,9 +10,7 @@ def test_a_whole_conversation(monkeypatch, capsys, tmp_path):
     started = []
     monkeypatch.setattr(daemon, "start", lambda c: started.append(c) or "Worker started")
     svc = service(FakeVenue(q(0.33, 0.34)), reply(), reply(action="status", spec=None))
-    lines = iter(
-        ["buy the Lakers", "/preview", "/backtest", "/activate", "how is it going", "/pause", "/log"]
-    )
+    lines = iter([ASK, "/preview", "/backtest", "/activate", "how is it going", "/pause", "/log"])
     monkeypatch.setattr("builtins.input", lambda _: next(lines, "/quit"))
     cli.chat(svc, Config(tmp_path), None)
     out = capsys.readouterr().out
@@ -24,11 +22,11 @@ def test_a_whole_conversation(monkeypatch, capsys, tmp_path):
 def test_refusals_are_told_and_the_chat_goes_on(monkeypatch, capsys, tmp_path):
     venue = FakeVenue()
     svc = service(venue, reply(), reply())
-    lines = iter(["/activate", "buy the Lakers", "buy the Lakers"])
+    lines = iter(["/activate", ASK, ASK])
 
     def typed(_):
         line = next(lines, "/quit")
-        venue.down = line == "buy the Lakers" and svc._teams is None and not venue.quotes
+        venue.down = line == ASK and svc._teams is None and not venue.quotes
         return line
 
     monkeypatch.setattr("builtins.input", typed)

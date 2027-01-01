@@ -11,6 +11,7 @@ from pydantic import ValidationError
 from ..domain.market import League, Venue
 from ..domain.strategy import StrategySpec, Strict
 from ..ports import LanguageModel
+from .numbers import second_look
 
 Teams = Mapping[Venue, Mapping[League, Mapping[str, str]]]  # team code -> name
 Turn = tuple[str, str]  # (who, text)
@@ -49,9 +50,10 @@ What the spec can express, for winner markets of NBA and NFL games on Kalshi or 
 - Entry on a price level (the ask), a midpoint change over a window, the price just before the game, or the score at
   halftime. The halftime score is about the team the contract is for.
 - A daily or weekly scan at a set time, or watching all the time (schedule null).
-- Only games that have not started, optionally within some hours of the start.
-- Exits on price, points gained, or time, and the limits in the risk object.
-Not supported yet: scores at any time other than halftime, news, injuries, season or title markets, selling NO.
+- Only games that have not started, optionally within some hours of the start, or only games being played.
+- Exits of the whole position on price, points gained or lost since entry, or time, and the limits in the risk object.
+Not supported yet: scores at any time other than halftime, news, injuries, season or title markets, selling NO, a stop that
+moves with the price, selling part of a position, sizes other than a fixed dollar amount.
 Never approximate an unsupported condition with a different one.
 
 Conventions:
@@ -72,7 +74,20 @@ Conventions:
   venue's own reported volume.
 - "Between 20 and 30 cents" is two price levels, at_least 0.20 and at_most 0.30.
 - A favorite costs more than 0.50 and an underdog less. Add a level for it only if the user's numbers don't imply it.
-- "Before the game" means pregame_price, never the current price. min_margin is null unless the user gives a margin.
+- "Before the game" has two meanings. When it says when to buy ("buy the underdog before the game", "before tipoff"),
+  set only_before_start and use the current price. When it says what the price was, for a buy made later ("was above
+  70% before the game and is losing now"), use pregame_price, never the current price.
+- "Live", "in game", "once it has started": set only_after_start. Leave it false with halftime_score or
+  pregame_price, which can only happen then.
+- min_margin is null unless the user gives a margin. "More than 5" is min_margin 6.
+- A stop or target given as a price ("stop at 20%", "cut losses at 20 cents") is stop_loss_price or take_profit_price.
+  One counted from the entry ("5 points below my entry", "down 5 cents") is stop_loss_points or take_profit_points.
+  "Up 20%" or "if I lose 20%" can mean 20 points or 20 percent of the money. Ask which one. A return on the money
+  can't be expressed unless it works out to points, so say that.
+- Betting against a team means buying its opponent in that game. The spec can't say that for one named team, so that is
+  unsupported.
+- Keep max_slippage at 0.02 when the user gives a price limit. An entry never pays more than the user's own level.
+- American odds are prices: +200 is 0.33, -150 is 0.60. Say the converted price in assumptions.
 - schedule.time is New York time. Convert other zones. "Every morning" with no time is 09:00, say so in assumptions.
 - A scan for "upcoming" games sets only_before_start. Leave starts_within_hours null unless the user gives a horizon.
 - For a schedule on a whole league use max_open_positions 20. If the limits allow fewer markets than match, games
@@ -91,14 +106,18 @@ def respond(
     state: str = "none",
     tries: int = 3,
 ) -> Reply:
-    """Ask the model, check the answer, and send any error back for another try."""
+    """Ask the model, check the answer, and send any error back for another try.
+
+    A draft with a number the user never typed goes back once. The second answer counts, since "halve it" is fine.
+    """
     chat = "\n".join(f"{who}: {text}" for who, text in history[-REMEMBER:])
     base = (
         f"{RULES}\nTeams with open markets, by venue and league (code: name):\n{json.dumps(teams)}\n\n"
         f"Current strategy spec: {current.model_dump_json() if current else 'none'}\n\nCurrent state: {state}\n\nConversation:\n{chat}\n"
     )
-    schema, prompt, problem = Reply.model_json_schema(), base, ""
-    for _ in range(tries):
+    schema, prompt, problem, looked = Reply.model_json_schema(), base, "", False
+    said = [text for who, text in history if who == "user"]
+    for left in reversed(range(tries)):
         raw = model.complete(prompt, schema)
         try:
             reply = Reply.model_validate_json(raw)
@@ -106,8 +125,21 @@ def respond(
             problem = "; ".join(f"{'.'.join(map(str, x['loc']))}: {x['msg']}" for x in e.errors()[:5])
         else:
             problem = _problem(reply, teams, current)
-            if not problem:
+            doubt = (
+                second_look(reply.spec, current, said)
+                if reply.spec and left and not (problem or looked)
+                else ""
+            )
+            if not problem and not doubt:
                 return reply
+            if doubt:
+                looked = True
+                prompt = (
+                    f"{base}\nYour last answer: {raw}\nCheck its numbers again: {doubt}.\n"
+                    "If you worked a number out from the user's words, or it isn't about the strategy, answer the same "
+                    "again. If it is a mistake, correct it.\n"
+                )
+                continue
         prompt = (
             f"{base}\nYour last answer was rejected: {problem}\nLast answer: {raw}\n"
             "Fix it. If the user's own numbers contradict each other, use clarify and ask, do not change them.\n"

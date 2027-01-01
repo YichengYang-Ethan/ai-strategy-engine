@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
-from support import T0, FakeScores, FakeVenue, make, q
+from support import ASK, T0, FakeScores, FakeVenue, make, q
 from test_drafting import Scripted, reply
 
 from strategy_engine.adapters.sqlite_store import SqliteStore
@@ -14,7 +14,7 @@ from strategy_engine.interfaces.config import Config
 from strategy_engine.interfaces.web.app import create_app
 from strategy_engine.interfaces.web.schema import schema
 
-SAY = {"turns": [{"who": "user", "text": "buy the Lakers"}]}
+SAY = {"turns": [{"who": "user", "text": ASK}]}
 HALF = make(position_usd=50).model_dump(mode="json")
 
 
@@ -49,7 +49,7 @@ def test_from_idea_to_running_strategy(web):
 
 def test_a_draft_that_was_not_shown_cannot_be_activated(web):
     sid = web.post("/api/chat", json=SAY).json()["strategy_id"]
-    web.post("/api/chat", json={**SAY, "strategy_id": sid})
+    web.post("/api/chat", json={"turns": [{"who": "user", "text": "make it $50"}], "strategy_id": sid})
     r = web.post(f"/api/strategies/{sid}/activate?version=1")
     assert r.status_code == 409 and "newer draft" in r.json()["detail"]
 

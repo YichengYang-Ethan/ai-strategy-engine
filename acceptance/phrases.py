@@ -24,12 +24,14 @@ DEFAULTS: dict[str, Any] = dict(
     team=None,
     scope="every_game",
     before_start=False,
+    after_start=False,
     within_hours=None,
     match="all",
     schedule=None,
     tp=None,
     tp_points=None,
     sl=None,
+    sl_points=None,
     hold=None,
     daily_loss=None,
     daily_cap=None,
@@ -420,8 +422,9 @@ MESSY = [
     ),
     Case(
         "messy",
-        ("Buy NBA favorites at $25 each once the game starts trading above 80 cents, both sides ok",),
+        ("Buy NBA favorites at $25 each whenever they trade above 80 cents, both sides ok",),
         spec(entry={level("above", 80)}, usd=25, one_team=False),
+        actions=("draft", "clarify"),
     ),
     Case(
         "messy",
@@ -443,6 +446,187 @@ MESSY = [
 ]
 
 
+def hard(said: str, **want: Any) -> Case:
+    return Case("hard", (said,), spec(**want))
+
+
+def either(said: str, *actions: str) -> Case:
+    return Case("hard", (said,), actions=actions)
+
+
+UP = {("price_change", "up_more_than", 0.08, 5)}
+HARD = [  # written after the first run, to look for what the list above does not touch
+    hard(
+        "Before each NBA game starts, buy $15 of the favorite",
+        entry={level("above", 50)},
+        usd=15,
+        before_start=True,
+    ),
+    hard(
+        "Buy $20 of NFL teams trading under 30 cents, but only before kickoff",
+        league="NFL",
+        entry={level("below", 30)},
+        usd=20,
+        before_start=True,
+    ),
+    hard(
+        "NBA teams that were under 30 cents before tip and now trade above 45: $20",
+        entry={("pregame_price", "below", 0.30), level("above", 45)},
+        usd=20,
+    ),
+    hard(
+        "Live only: buy $25 of any NBA team that falls under 25 cents",
+        entry={level("below", 25)},
+        usd=25,
+        after_start=True,
+    ),
+    hard(
+        "After tipoff, buy $25 of the Nuggets every game if they fall under 40",
+        team="DEN",
+        entry={level("below", 40)},
+        usd=25,
+        after_start=True,
+    ),
+    hard(
+        "Once an NFL game is underway, $30 on any team that climbs more than 8 points in 5 minutes",
+        league="NFL",
+        entry=UP,
+        usd=30,
+        after_start=True,
+    ),
+    hard(
+        "Buy the Lakers under 40, $50, every game, stop 5 cents below my entry",
+        team="LAL",
+        entry={level("below", 40)},
+        usd=50,
+        sl_points=0.05,
+    ),
+    hard(
+        "NBA: up more than 8 points in 5 minutes, buy $40, sell 6 points higher or 4 points lower than I paid",
+        entry=UP,
+        usd=40,
+        tp_points=0.06,
+        sl_points=0.04,
+    ),
+    hard(
+        "Celtics every game over 60 cents, $60, bail if I'm down 10 cents on the contract",
+        team="BOS",
+        entry={level("above", 60)},
+        usd=60,
+        sl_points=0.10,
+    ),
+    hard("$40 on the Heat every game at +200 or longer", team="MIA", entry={level("at_most", 33)}, usd=40),
+    hard(
+        "Spurs every game, buy $30 when they are between 45 and 55, sell at 65, stop at 35",
+        team="SAS",
+        entry={level("at_least", 45), level("at_most", 55)},
+        usd=30,
+        tp=0.65,
+        sl=0.35,
+    ),
+    hard(
+        "Buy $20 of any NBA underdog that falls more than 8 points in 5 minutes",
+        entry={("price_change", "down_more_than", 0.08, 5), level("below", 50)},
+        usd=20,
+    ),
+    hard(
+        "If an NBA team was a favorite before the game and is down at least 12 at halftime, $35, exit when it gains 10 points",
+        entry={("pregame_price", "above", 0.50), ("halftime_score", "losing", 12)},
+        usd=35,
+        tp_points=0.10,
+    ),
+    hard(
+        "At 5pm Pacific every day buy $10 of each NBA team under 25 cents that hasn't started yet",
+        entry={level("below", 25)},
+        usd=10,
+        before_start=True,
+        schedule=("20:00", WEEK),
+    ),
+    hard(
+        "Saturday mornings at 9 Mountain time, look at NFL games starting within 36 hours and put $25 on favorites above 75 cents",
+        league="NFL",
+        entry={level("above", 75)},
+        usd=25,
+        before_start=True,
+        within_hours=36,
+        schedule=("11:00", ("sat",)),
+    ),
+    hard(
+        "Polymarket, Chiefs, every game, $80 under 55c, sell after half an hour",
+        venue="polymarket",
+        league="NFL",
+        team="KC",
+        entry={level("below", 55)},
+        usd=80,
+        hold=30,
+    ),
+    hard(
+        "I don't want more than $150 out per day and no more than 4 positions. Buy $30 of NBA teams below 20%",
+        entry={level("below", 20)},
+        usd=30,
+        daily_cap=150,
+        max_open=4,
+    ),
+    hard(
+        "Stop buying for the day after losing 40 dollars. NBA teams over 85%, $20 a pop",
+        entry={level("above", 85)},
+        usd=20,
+        daily_loss=40,
+    ),
+    hard(
+        "Thunder next game: 75 dollars if they get to 70 cents or more, cash out at 90",
+        team="OKC",
+        scope="next_game",
+        entry={level("at_least", 70)},
+        usd=75,
+        tp=0.90,
+    ),
+    hard(
+        "Buy $20 of NBA teams when they drop more than 8 points in 5 min but are still above 50 cents",
+        entry={("price_change", "down_more_than", 0.08, 5), level("above", 50)},
+        usd=20,
+    ),
+    either("Buy Lakers every game under 40 for $50 and sell when I'm up 20%", "clarify"),
+    either("Buy the Suns every game below 45 cents, $50, stop out if I lose 30%", "clarify"),
+    either(
+        "Buy the Celtics every game under 50, $100, sell half at 65 and the rest at 80",
+        "unsupported",
+        "clarify",
+    ),
+    either("Bet 2% of my bankroll on NBA teams under 30 cents", "clarify", "unsupported"),
+    either(
+        "Bet against the Lakers every game with $40 when they are above 60 cents", "unsupported", "clarify"
+    ),
+    either("Sell NO on the Knicks above 70 cents, $30, every game", "unsupported", "clarify"),
+    either(
+        "Buy $50 of the Warriors in the fourth quarter if they are under 30 cents, every game",
+        "unsupported",
+        "clarify",
+    ),
+    either(
+        "Double my bet after every loss. Lakers, under 45, start at $10, every game", "unsupported", "clarify"
+    ),
+    either("Buy whichever NBA team ESPN says will win, $20", "unsupported", "clarify"),
+    either("Buy LA next game for $50 under 40 cents", "clarify"),
+    Case(
+        "hard",
+        ("stop 5 cents under my entry instead of at 20",),
+        LAKERS | dict(sl=None, sl_points=0.05),
+        base=LAKERS,
+    ),
+    Case("hard", ("only trade it live",), LAKERS | dict(after_start=True), base=LAKERS),
+    Case("hard", ("only trade these in game, not before",), MOMENTUM | dict(after_start=True), base=MOMENTUM),
+    Case(
+        "hard",
+        ("cut the size in half and go back to every game", "actually only the size"),
+        LAKERS | dict(usd=50),
+        base=LAKERS,
+    ),
+    Case("hard", ("halve it and add a 30 minute time limit",), LAKERS | dict(usd=50, hold=30), base=LAKERS),
+    Case("hard", ("开赛后才买，其他不变",), LAKERS | dict(after_start=True), base=LAKERS),
+]
+
+
 def everything() -> list[Case]:
     rng = random.Random(35)
-    return [*dips(rng), *moves(rng), *halves(rng), *scans(rng), *edits(), *OTHERS, *MESSY]
+    return [*dips(rng), *moves(rng), *halves(rng), *scans(rng), *edits(), *OTHERS, *MESSY, *HARD]

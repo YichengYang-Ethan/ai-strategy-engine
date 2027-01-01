@@ -1,4 +1,4 @@
-.PHONY: start check check-web fix live web api acceptance
+.PHONY: start check check-web fix live web api acceptance language
 start:  ## set everything up and open the page. Needs uv, Node and the Codex CLI
 	@for x in uv npm codex; do command -v $$x >/dev/null || { echo "Missing: $$x. See Try it in README.md"; exit 1; }; done
 	@codex login status >/dev/null 2>&1 || { echo "Sign in first: codex login"; exit 1; }
@@ -35,3 +35,6 @@ api:  ## regenerate the TypeScript types after a change to the API
 
 acceptance:  ## run the brief against the real model, markets, server and worker
 	uv run python acceptance/run.py
+
+language:  ## compare what the real model makes of a few hundred phrases with the right answers
+	uv run python acceptance/language.py

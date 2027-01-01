@@ -266,3 +266,28 @@ def test_does_not_buy_when_the_take_profit_can_never_be_reached():
     assert rig.feed(q(0.94, 0.95)) == []
     assert {r for _, _, r in rig.engine.blocked} == {Block.NO_ROOM}
     assert len(rig.feed(q(0.93, 0.94, t=60))) == 1
+
+
+def test_a_stop_in_points_counts_from_what_was_paid():
+    entry = [dict(type="price_level", op="below", value=0.5)]
+    rig = Rig(make(entry=entry, exit={**NO_EXITS, "stop_loss_points": 0.05}))
+    assert rig.feed(q(0.35, 0.40)) == []  # the spread alone is five points
+    rig.feed(q(0.39, 0.40, t=60))
+    [p] = rig.feed(q(0.36, 0.37, t=120))
+    assert p.is_open and p.entry_price == D("0.40")
+    [p] = rig.feed(q(0.35, 0.36, t=180))
+    assert p.exit_reason == "stop: bid 0.35 at or below 0.35"
+
+
+def test_only_after_start_waits_for_the_game_to_be_played():
+    rig = Rig(make(universe=dict(only_after_start=True)))
+
+    def at(t, state, start=100):
+        return rig.feed(q(0.30, 0.31, t=t, game=Game(T0 + start, state, {})))
+
+    assert at(0, GameState.PRE) == []
+    assert at(120, GameState.PRE) == []  # late start
+    assert at(130, GameState.OFF) == []
+    assert at(140, GameState.FINAL) == []
+    assert rig.feed(q(0.30, 0.31, t=150)) == []  # nothing known about the game
+    assert len(at(160, GameState.LIVE)) == 1

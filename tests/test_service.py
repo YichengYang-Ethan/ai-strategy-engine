@@ -2,7 +2,7 @@ import json
 from decimal import Decimal as D
 
 import pytest
-from support import T0, FakeScores, FakeVenue, make, q
+from support import ASK, T0, FakeScores, FakeVenue, make, q
 from test_drafting import Scripted, reply
 
 from strategy_engine.adapters.sqlite_store import SqliteStore
@@ -21,7 +21,7 @@ def service(venue, *answers):
 
 def test_chat_drafts_and_only_activate_starts_it():
     svc = service(FakeVenue(q(0.33, 0.34)), reply())
-    _, sid = svc.chat([("user", "buy the Lakers")], None)
+    _, sid = svc.chat([("user", ASK)], None)
     assert svc.status(sid).strategy.status == "draft"
     assert svc.activate(sid).markets == 1 and svc.status(sid).strategy.status == "active"
 
@@ -29,16 +29,16 @@ def test_chat_drafts_and_only_activate_starts_it():
 def test_an_edit_waits_for_activation():
     half = json.loads(make(position_usd=50).model_dump_json())
     svc = service(FakeVenue(q(0.33, 0.34)), reply(), reply(spec=half))
-    _, sid = svc.chat([("user", "buy the Lakers")], None)
+    _, sid = svc.chat([("user", ASK)], None)
     svc.activate(sid)
-    svc.chat([("user", "half the size")], sid)
+    svc.chat([("user", "make it $50")], sid)
     s = svc.status(sid)
     assert s.strategy.live_version == 1 and s.draft_version == 2
 
 
 def test_agreeing_with_a_draft_does_not_make_another_version():
     svc = service(FakeVenue(q(0.33, 0.34)), reply(), reply(), reply())
-    _, sid = svc.chat([("user", "buy the Lakers")], None)
+    _, sid = svc.chat([("user", ASK)], None)
     answer, same = svc.chat([("user", "yes")], sid)
     assert same == sid and svc.latest(sid).number == 1
     assert answer.action == "status" and "Version 1 is ready" in answer.message
@@ -49,7 +49,7 @@ def test_agreeing_with_a_draft_does_not_make_another_version():
 
 def test_preview_leaves_no_trace():
     svc = service(FakeVenue(q(0.33, 0.34)), reply())
-    _, sid = svc.chat([("user", "buy the Lakers")], None)
+    _, sid = svc.chat([("user", ASK)], None)
     assert len(svc.preview(sid).would_buy) == 1
     assert not svc.status(sid).positions
 
@@ -78,7 +78,7 @@ def wide_market():
 
 def test_a_draft_that_cannot_trade_is_repaired_and_waits_for_approval():
     svc = service(wide_market(), fix(max_spread=0.06))
-    sid = svc._store.create(make(), "buy the Lakers", T0)
+    sid = svc._store.create(make(), ASK, T0)
     first, second = svc.improve(sid)
     assert first.result.blocked == {"spread too wide": 1} and first.explanation == "why"
     assert len(second.result.trades) == 1 and second.version == 2
@@ -94,7 +94,7 @@ def test_repair_stops_when_the_limit_was_the_users():
 
 def test_repair_gives_up_after_two_changes():
     svc = service(wide_market(), fix(max_spread=0.051), fix(max_spread=0.052))
-    sid = svc._store.create(make(), "buy the Lakers", T0)
+    sid = svc._store.create(make(), ASK, T0)
     assert [r.version for r in svc.improve(sid)] == [1, 2, 3]
 
 
@@ -102,7 +102,7 @@ def test_losing_money_is_not_repaired():
     venue = wide_market()
     venue.listed_elsewhere = [q(None, None, tradable=False, payout=D(0))]
     svc = service(venue)  # a call to the model would fail, it has no answers
-    sid = svc._store.create(make(risk=dict(max_spread=0.10)), "buy the Lakers", T0)
+    sid = svc._store.create(make(risk=dict(max_spread=0.10)), ASK, T0)
     [only] = svc.improve(sid)
     assert only.result.pnl < 0
 
@@ -142,10 +142,14 @@ def test_the_model_sees_real_results_when_asked_about_them():
 def test_repair_knows_everything_the_user_said_before_the_draft():
     svc = service(FakeVenue(q(0.33, 0.34)), reply())
     _, sid = svc.chat(
-        [("user", "never if the spread is over 5 cents"), ("agent", "which games?"), ("user", "every game")],
+        [
+            ("user", f"{ASK}, never if the spread is over 5 cents"),
+            ("agent", "which games?"),
+            ("user", "every game"),
+        ],
         None,
     )
-    assert svc.latest(sid).request == "never if the spread is over 5 cents\nevery game"
+    assert svc.latest(sid).request == f"{ASK}, never if the spread is over 5 cents\nevery game"
 
 
 def league(**risk):

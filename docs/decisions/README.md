@@ -16,3 +16,4 @@ One page per choice that would be expensive to reverse: what was chosen, why, an
 | [0010](0010-accounts-and-orders.md) | Three accounts, one engine, and an order that is sent once |
 | [0011](0011-running-unattended.md) | One worker, one loop per venue, exits first |
 | [0012](0012-one-team-per-game.md) | One team per game |
+| [0013](0013-words-to-rules.md) | Checking that words become the right rules |
