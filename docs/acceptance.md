@@ -1,13 +1,13 @@
 # The brief, part by part
 
-Last run 2027-01-01 22:28 UTC with `make acceptance`: 48 of 48 checks passed.
+Last run 2027-01-01 23:59 UTC with `make acceptance`: 48 of 48 checks passed.
 
 It uses the real model, live Kalshi and Polymarket data, and the real server and worker, with simulated orders in a
 throwaway folder. The two rules that need a game in progress also run through the live worker on recorded real games.
 
 | Part | Check | Result | Evidence |
 |---|---|---|---|
-| 1 Price | Asks what is unclear | pass | ['Trade the Lakers’ next game only or every game?'] |
+| 1 Price | Asks what is unclear | pass | ['Should this apply to the Lakers’ next game only or every Lakers game?'] |
 | 1 Price | Strategy says what the user said | pass | [('price_level', 'below', 0.35)], $100, exits 0.6/0.2 |
 | 1 Price | Finds the markets | pass | 2 contracts, such as ['KXNBAGAME-27JAN02LALCHI-LAL', 'KXNBAGAME-27JAN03LALTOR-LAL'] |
 | 1 Price | Names its data sources | pass | Kalshi: open markets, quotes and order books; Kalshi: price history for the backtest |
@@ -16,12 +16,12 @@ throwaway folder. The two rules that need a game in progress also run through th
 | 1 Price | Nothing runs before approval | pass | status is draft |
 | 1 Price | Runs after approval | pass | status is active |
 | 2 Momentum | Strategy says what the user said | pass | {'type': 'price_change', 'op': 'up_more_than', 'points': 0.1, 'window_minutes': 5}, $50, exit at +0.05 |
-| 2 Momentum | Finds the markets | pass | 68 contracts, such as ['KXNBAGAME-27JAN01BOSUTA-BOS', 'KXNBAGAME-27JAN01BOSUTA-UTA'] |
+| 2 Momentum | Finds the markets | pass | 74 contracts, such as ['KXNBAGAME-27JAN01BOSUTA-BOS', 'KXNBAGAME-27JAN01BOSUTA-UTA'] |
 | 2 Momentum | Names its data sources | pass | Kalshi: open markets, quotes and order books; Kalshi: price history for the backtest |
 | 2 Momentum | Tested on finished games | pass | 16 games, 22 trades, 15 winners, $-285.90 |
 | 2 Momentum | Worker trades it on replayed real games | pass | 12 trades. First: midpoint moved +11.0 points in 5 min, then settled at 0 |
 | 3 Event | Strategy says what the user said | pass | [('pregame_price', 'above', 0.7)], losing at halftime, $25 |
-| 3 Event | Finds the markets | pass | 68 contracts, such as ['KXNBAGAME-27JAN01SASWAS-SAS', 'KXNBAGAME-27JAN01SASWAS-WAS'] |
+| 3 Event | Finds the markets | pass | 74 contracts, such as ['KXNBAGAME-27JAN01SASWAS-SAS', 'KXNBAGAME-27JAN01SASWAS-WAS'] |
 | 3 Event | Names its data sources | pass | Kalshi: open markets, quotes and order books; Kalshi: price history for the backtest; Kalshi: the price a minute before the start; ESPN: start times and halftime scores |
 | 3 Event | Tested on finished games | pass | 16 games, 2 trades, 2 winners, $+21.65 |
 | 3 Event | Worker trades it on replayed real games | pass | KXNBAGAME-26DEC30NOPDET-DET: pre-game price 0.795 above 0.70, losing by 3 at halftime, settled at 1; KXNBAGAME-26DEC31SASCHA-SAS: pre-game price 0.765 above 0.70, losing by 3 at halftime, settled at 1 |
@@ -35,7 +35,7 @@ throwaway folder. The two rules that need a game in progress also run through th
 | 5 Refinement | Edit replaces it after approval | pass | version 2 live |
 | Accounts | Lists games with prices from both venues | pass | 20 of 20 games |
 | Accounts | Starts in the paper account | pass | paper |
-| Accounts | Reads Kalshi's demo exchange | pass | 64 NBA contracts with an ask |
+| Accounts | Reads Kalshi's demo exchange | pass | 71 NBA contracts with an ask |
 | Accounts | Demo refuses to start without a key | pass | it has no API key yet. In a terminal: uv run se --account demo add-key FILE |
 | Accounts | Kalshi's demo exchange refuses an unknown key | pass | Kalshi account: HTTP 401 authentication error |
 | Accounts | A script can't unlock real money | pass | This needs a person at a terminal. |
@@ -44,14 +44,14 @@ throwaway folder. The two rules that need a game in progress also run through th
 | Both venues | Names its data sources | pass | Polymarket: open markets, quotes and order books; Polymarket: price history for the backtest |
 | Both venues | Tested on finished games | pass | 7 games, 4 trades, 2 winners, $+239.82 |
 | Deployment | Killed and restarted without a second order | pass | 1 position after SIGKILL and restart |
-| Execution | Worker buys on live prices within the budget | pass | 25 KXNBAGAME-27JAN02LALCHI-LAL at 0.77, cost $19.56 |
-| Generation | Asks about a contradiction instead of guessing | pass | ['What stop-loss price below 40% did you intend? Did you mean 55% as a profit target instead?'] |
-| Generation | Says so when an idea is not supported | pass | The engine can’t monitor injuries or identify opposing star players, so it can’t trigger a Lakers purchase on that event. |
-| Management | Reports performance in chat with the real numbers | pass | Your strategy is active and down $0.81 overall. It bought 25 Lakers win contracts against Chicago at 77¢ each, costing $19.56 including a $0.31 fee. The position is still open. Realized profit today is $0.00. |
+| Execution | Worker buys on live prices within the budget | pass | 26 KXNBAGAME-27JAN02LALCHI-LAL at 0.75, cost $19.84 |
+| Generation | Asks about a contradiction instead of guessing | pass | ['Did you mean to take profit at 55%, or stop out at a price below 40%? If so, what price?'] |
+| Generation | Says so when an idea is not supported | pass | The engine can't track player injuries or trigger Lakers purchases based on them. |
+| Management | Reports performance in chat with the real numbers | pass | Your strategy is active and currently down $0.86. It bought 26 Lakers win contracts against Chicago at 75¢ each, below your 95¢ threshold. Total cost was $19.84, including $0.34 in fees. The position is still open. Realized P&L today is $0.00. |
 | Management | Pauses in chat | pass | status is paused |
 | Management | Resumes in chat | pass | status is active |
 | Risk limits | Pauses at the daily loss limit and opens nothing after (set so that it binds) | pass | daily loss reached $139. 6 trades instead of 12 |
 | Risk limits | Stops at the daily exposure cap (set to $40 so that it binds) | pass | spent {'12-25': 39.87, '12-26': 39.57, '12-27': 20.0}, ['KXNFLGAME-26DEC31BALCIN-BAL: daily exposure reached'] |
-| Testing | Finds that a draft can't trade, fixes the limit, tests again (spreads widened on purpose) | pass | blocked by {'spread too wide': 2}. Limit 0.05 to 0.07, then 2 trade. The 5¢ spread limit blocked entries in two markets. I raised it to 6¢, the smallest incremental increase. The spread exceeded the 6-cent limit in two markets. I raised the limit to 7 cents and left everything else unchanged. |
+| Testing | Finds that a draft can't trade, fixes the limit, tests again (spreads widened on purpose) | pass | blocked by {'spread too wide': 2}. Limit 0.05 to 0.08, then 2 trade. The spread exceeded the 5¢ limit in two markets. I raised it to 6¢, the smallest likely useful increase. The 6¢ spread limit blocked entries in two markets. I raised it to 8¢ and left all other limits unchanged. |
 | Testing | The fix is a draft that waits for approval | pass | version 3 is a draft |
-| Testing | Leaves the limit alone when the user asked for it | pass | The spread exceeded your 5-cent limit in both qualifying markets. I kept your limit unchanged. |
+| Testing | Leaves the limit alone when the user asked for it | pass | The spread exceeded your 5-cent limit in two markets. I kept your limit unchanged as requested. |
