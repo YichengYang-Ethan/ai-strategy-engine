@@ -1,15 +1,12 @@
 # AI Strategy Engine
 
-Describe a trading idea in plain English. The agent turns it into a strategy you can read, backtest, activate, and leave running on Kalshi or Polymarket NBA and NFL game markets. Orders are simulated unless you choose another account. The same strategy can also send orders to Kalshi's test exchange, or, after you unlock it yourself, to Kalshi.
+**Type a trading idea in plain English. Get a strategy that tests itself, waits for your approval, and then trades on its own.**
 
-- [Guide](https://claude.ai/artifact/AtJabodoY9c2VQkPxmJbDT): the five steps, prompts to copy and the demo on one page
-- [docs/demo.mp4](docs/demo.mp4): a 76-second recording. Waiting times are sped up eight times
-- [docs/acceptance.md](docs/acceptance.md): every part of the brief, checked
-- [PLAN.md](PLAN.md): scope, order of work, known limits
-- [docs/architecture.md](docs/architecture.md): how the code is laid out
-- [docs/decisions](docs/decisions/README.md): why it is built this way
-- [docs/basis.md](docs/basis.md): where every number comes from
-- [docs/sop.md](docs/sop.md): how to run it and how to change it, step by step ([Chinese](docs/sop.zh-CN.md))
+It works on NBA and NFL winner markets on Kalshi and Polymarket. Orders are simulated by default.
+
+[![Demo: an idea becomes a tested strategy, is approved, and is edited in chat](docs/images/demo.gif)](https://claude.ai/artifact/AtJabodoY9c2VQkPxmJbDT)
+
+**Start here:** [Guide](https://claude.ai/artifact/AtJabodoY9c2VQkPxmJbDT) · [Run it in one command](#try-it) · [Every part of the brief, checked](docs/acceptance.md)
 
 ## How it works for a user
 
@@ -115,3 +112,15 @@ make check-web    # page: lint, tests, types, build
 make live         # reads the real APIs and compares results between the two venues
 make acceptance   # the brief, end to end. Takes about three minutes and uses the model
 ```
+
+## More documents
+
+| Document | What is in it |
+|---|---|
+| [SOP](docs/sop.md) ([Chinese](docs/sop.zh-CN.md)) | How to run it and how to change it, step by step |
+| [Architecture](docs/architecture.md) | How the code is laid out |
+| [Decisions](docs/decisions/README.md) | Why it is built this way |
+| [Basis](docs/basis.md) | Where every number comes from |
+| [Language test](docs/language.md) | 324 phrases and the strategy each should become |
+| [Plan](PLAN.md) | Scope, order of work and known limits |
+| [Demo video](docs/demo.mp4) | The full 76 seconds. Waiting times are sped up eight times |
