@@ -47,7 +47,7 @@ The agent, the command line and the web chat all call the same small set of func
 
 ## Order of work
 
-As of 2026-12-29 all eight steps are built. [docs/acceptance.md](docs/acceptance.md) has the evidence. Momentum and halftime have run through the worker on recorded games, not yet on a live one.
+As of 2027-01-01 all eight steps are built. [docs/acceptance.md](docs/acceptance.md) has the evidence. Momentum has traded on live prices. Halftime has run through the worker on recorded games, not yet on a live one.
 
 1. **Lakers price strategy, end to end.** Chat, spec, backtest, approval, worker, pause, edit.
 2. **Momentum scan.** Price change over a time window, across every open NBA market.
