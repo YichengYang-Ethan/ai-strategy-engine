@@ -18,6 +18,7 @@ from ..application.service import NotAllowed, Service
 from ..domain.account import AccountKind, Permit
 from ..ports import SourceUnavailable
 from . import daemon, render
+from .agent_tools import create_server
 from .bootstrap import build_board, build_service, now, service_factory
 from .config import Config
 from .web.app import create_app
@@ -137,6 +138,7 @@ def main() -> None:
     sub = p.add_subparsers(dest="cmd", required=True)
     sub.add_parser("chat", help="describe, test and manage strategies").add_argument("--strategy", type=int)
     sub.add_parser("web", help="open the web chat").add_argument("--port", type=int)
+    sub.add_parser("mcp", help="offer the engine as tools to another AI agent, paper or demo only")
     sub.add_parser("status", help="show every strategy")
     sub.add_parser("worker", help="the background process").add_argument(
         "do", choices=["start", "stop", "run"]
@@ -162,6 +164,10 @@ def main() -> None:
         print(f"{config.account.title()} account. Open http://127.0.0.1:{port}")
         app = create_app(config, service_factory(config), build_board(config))
         uvicorn.run(app, port=port, log_level="warning")
+    elif a.cmd == "mcp":
+        if config.account is AccountKind.LIVE:
+            sys.exit("Agents can use the paper and demo accounts only.")
+        create_server(config, service_factory(config)).run()
     elif a.cmd == "status":
         for s in build_service(config).all_status():
             print(render.status(s))

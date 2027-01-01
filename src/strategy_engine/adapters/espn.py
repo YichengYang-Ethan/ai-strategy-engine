@@ -53,6 +53,10 @@ def _state(event: Raw) -> GameState:
     return kinds.get(status["type"]["state"], GameState.OFF)
 
 
+class _CoolingDown(SourceUnavailable):
+    """Not asked again yet, because it failed a moment ago."""
+
+
 class Espn:
     def __init__(self, http: JsonClient | None = None):
         # A live score is asked for again in a few seconds, so don't wait for it. A test asks once about a finished
@@ -71,6 +75,8 @@ class Espn:
             state = _state(event)
             scores = {t: int(c.get("score") or 0) for t, c in _sides(market.league, event).items()}
             return Game(_ts(event["date"]), state, {} if state is GameState.PRE else scores)
+        except _CoolingDown:
+            return None  # the failure itself was logged
         except (SourceUnavailable, KeyError, ValueError) as e:
             log.warning("score feed failed for %s: %s", market.event_id, e)
             return None
@@ -110,7 +116,7 @@ class Espn:
             if now < expires and events is not None:
                 return events
             if now < expires and live:
-                raise SourceUnavailable("score feed failed a moment ago")
+                raise _CoolingDown("score feed failed a moment ago")
             try:
                 answer = (self._live if live else self._past).get(
                     f"/{PATH[league]}/scoreboard", {"dates": day}

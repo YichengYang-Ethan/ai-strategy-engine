@@ -96,9 +96,12 @@ class Engine:
         looks like a rising price.
         """
         seen = self._mids[q.market.id]
-        then = range(q.ts - window - WINDOW_SLACK, q.ts - window + 1)
-        old = [mid for t, mid, spread in seen if t in then and spread <= max_spread]
-        return seen[-1][1] - old[-1] if old else None
+        for t, mid, spread in reversed(seen):
+            if t < q.ts - window - WINDOW_SLACK:
+                break
+            if t <= q.ts - window and spread <= max_spread:
+                return seen[-1][1] - mid
+        return None
 
     def _daily_loss_hit(self, sid: int, spec: StrategySpec, now: int) -> bool:
         """Pauses the strategy when today's loss is too much."""

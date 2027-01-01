@@ -48,13 +48,6 @@ Svc = Annotated[Service, Depends(_service)]
 router = APIRouter(prefix="/api")
 
 
-def _show(svc: Service, sid: int) -> views.StrategyDetail:
-    s, latest = svc.status(sid), svc.latest(sid)
-    is_draft = s.strategy.live_version is None or s.draft_version is not None
-    draft = views.spec(latest.number, latest.spec) if is_draft else None
-    return views.detail(s, draft, list(svc.events(sid, 50)), svc.exit_prices)
-
-
 @router.get("/strategies")
 def strategies(svc: Svc) -> list[views.StrategyView]:
     return [views.strategy(s) for s in reversed(svc.all_status())]
@@ -62,19 +55,12 @@ def strategies(svc: Svc) -> list[views.StrategyView]:
 
 @router.get("/strategies/{sid}")
 def strategy(svc: Svc, sid: int) -> views.StrategyDetail:
-    return _show(svc, sid)
+    return views.show(svc, sid)
 
 
 @router.post("/chat")
 def chat(svc: Svc, body: ChatRequest) -> views.ReplyView:
-    reply, sid = svc.chat([(t.who, t.text) for t in body.turns], body.strategy_id)
-    return views.ReplyView(
-        strategy_id=sid,
-        action=reply.action,
-        message=reply.message,
-        questions=reply.questions,
-        assumptions=reply.assumptions if reply.action == "draft" else [],
-    )
+    return views.reply(*svc.chat([(t.who, t.text) for t in body.turns], body.strategy_id))
 
 
 @router.post("/strategies/{sid}/preview")
@@ -94,7 +80,7 @@ def activate(request: Request, svc: Svc, sid: int, version: int) -> views.Strate
         raise NotAllowed("a newer draft exists, read it before activating")
     svc.activate(sid)
     daemon.start(request.app.state.config)
-    return _show(svc, sid)
+    return views.show(svc, sid)
 
 
 @router.post("/strategies/{sid}/{action}")
@@ -102,7 +88,7 @@ def switch(request: Request, svc: Svc, sid: int, action: Literal["pause", "resum
     (svc.pause if action == "pause" else svc.resume)(sid)
     if svc.status(sid).strategy.status is StrategyStatus.ACTIVE:
         daemon.start(request.app.state.config)
-    return _show(svc, sid)
+    return views.show(svc, sid)
 
 
 @router.get("/worker")

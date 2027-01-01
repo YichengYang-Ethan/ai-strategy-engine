@@ -61,6 +61,7 @@ You can close the page and the server. The worker keeps going as long as the com
 |---|---|
 | The strategy does nothing | Check that it is active, then read the log. "Held back" lines give the reason an entry was blocked |
 | "worker was away" in the log | The computer slept or lost power. Nothing was checked in that time, including stops |
+| "does not answer" in `worker.log` | A venue is down. It is logged once, and again when it is back. Exits there wait |
 | "no price" in the log | That market has no usable quote, so its exits wait. Other markets carry on |
 | Momentum is quiet after a restart | Recent prices are kept in memory. It needs one full window first |
 | Halftime never triggers | The score feed may be down. Look for `score feed` in `~/.ai-strategy-engine/worker.log` |
@@ -117,6 +118,7 @@ Where this project stands: paper has traded live games. Demo has filled one buy 
 | To | Change |
 |---|---|
 | Add an entry condition | The type in `domain/strategy.py`, the check in `domain/rules.py`, the wording in `interfaces/render.py`, and when to use it in `application/drafting.py` |
+| Change what other agents can do | `interfaces/agent_tools.py`. Never add a tool that approves |
 | Add a risk limit | `Risk` in `domain/strategy.py`, and `_blocked_by` in `application/engine.py` |
 | Change how orders are sent | `application/desk.py` for the steps, `adapters/kalshi_orders.py` for what Kalshi receives |
 | Add a league | `League` in `domain/market.py`, and the maps in the three adapters |

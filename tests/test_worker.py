@@ -204,3 +204,18 @@ def test_a_venue_that_is_down_gives_no_sign_of_life():
     assert [e.detail for e in b.store.events(sid) if e.kind == "worker was away"] == [
         "nothing was checked for 11 min"
     ]
+
+
+def test_an_outage_is_logged_when_it_starts_and_when_it_ends(caplog):
+    venue = FakeVenue(q(0.33, 0.34))
+    b = Bench(venue)
+    b.activate(make())
+    venue.down = True
+    with caplog.at_level("INFO"):
+        for _ in range(20):
+            b.tick()
+        venue.down = False
+        b.tick()
+    lines = [r.getMessage() for r in caplog.records]
+    assert sum("does not answer" in x for x in lines) == 1 and sum("answers again" in x for x in lines) == 1
+    assert not any(r.exc_info for r in caplog.records)

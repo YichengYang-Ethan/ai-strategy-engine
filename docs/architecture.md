@@ -3,7 +3,7 @@
 ## Layers
 
 ```
-interfaces    web page and API, command line, rendering, worker process, wiring (bootstrap.py)
+interfaces    web page and API, tools for other agents, command line, rendering, worker process, wiring (bootstrap.py)
     |
 adapters      Kalshi, Polymarket, ESPN, Codex, SQLite       application   chat, preview, backtest, engine, order desk, worker
     |                                                           |
@@ -27,6 +27,7 @@ Imports only point down. Adapters and application can't import each other. `make
 | How is a Polymarket field read? | `adapters/polymarket.py`, and nowhere else |
 | What is stored? | `domain/records.py` for the shape, `adapters/sqlite_store.py` for the tables |
 | What does the page receive? | `interfaces/web/views.py`. The TypeScript types come from it |
+| What can another agent do? | `interfaces/agent_tools.py` |
 | Which classes are really used? | `interfaces/bootstrap.py` |
 
 ## One message, start to finish
@@ -45,6 +46,7 @@ The engine works out a fill from the order book and hands it to a desk. On paper
 ## Rules that must stay true
 
 - Orders leave the program in one place, `ExchangeDesk`, and never without a permit. Paper has no exchange at all.
+- Only a person can approve a strategy. Neither our model nor another agent has a way to do it.
 - Only a person at a terminal can unlock real money. The page and the chat can only lock it.
 - An order is sent once. If the answer is unclear it is looked up, and nothing else happens in that market until it is known.
 - A missing price, volume, score or start time means "don't act". It is never read as zero.

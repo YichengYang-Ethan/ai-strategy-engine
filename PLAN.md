@@ -32,7 +32,7 @@ The public docs (dated 2026-12-01) describe Strategies in Zero as Target, Condit
 
 One deliberate difference: in Zero a paused strategy stops watching. Here a pause stops new entries but keeps the stop loss and take profit on positions already open.
 
-The agent, the command line and the web chat all call the same small set of functions (draft, backtest, activate, status, pause, resume). Those can be exposed as tools for Zero's agent. The engine is Python. The web page is TypeScript.
+The agent, the command line and the web chat all call the same small set of functions (draft, backtest, activate, status, pause, resume). All but activate are also tools for other agents, over MCP ([integration.md](docs/integration.md)). The engine is Python. The web page is TypeScript.
 
 ## What the brief asks for, and how each part is judged done
 
@@ -89,7 +89,7 @@ As of 2027-01-01 all eight steps are built. [docs/acceptance.md](docs/acceptance
 
 ## Defaults chosen where the brief is open
 
-- A standalone app. The agent's functions are shaped like tools, so they can plug into Strategies in Zero later.
+- A standalone app. Other agents can call it as tools, but it isn't connected to Zero.
 - Kalshi unless the user names Polymarket.
 - Live scores from ESPN's public scoreboard. A paid feed would replace one adapter.
 - The paper account.

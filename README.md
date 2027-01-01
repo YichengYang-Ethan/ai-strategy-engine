@@ -44,7 +44,7 @@ Open http://127.0.0.1:8321 and type an idea. The agent asks about anything uncle
 
 A background worker then checks the strategy every 5 seconds. It keeps running after the page and the server are closed. `uv run se status` shows every strategy, and `uv run se worker stop` stops the worker. It runs on this computer, so it pauses while the computer sleeps and has to be started again after a reboot.
 
-The same chat works in a terminal with `uv run se chat`.
+The same chat works in a terminal with `uv run se chat`. Another AI agent can use the engine as tools through `uv run se mcp` ([how](docs/integration.md)). It can draft, test and pause. Only a person can approve.
 
 ## Three accounts
 
@@ -118,6 +118,7 @@ make acceptance   # the brief, end to end. Takes about three minutes and uses th
 | Document | What is in it |
 |---|---|
 | [SOP](docs/sop.md) ([Chinese](docs/sop.zh-CN.md)) | How to run it and how to change it, step by step |
+| [Integration](docs/integration.md) | How another agent uses it, and what fitting it into Kosmos Zero would take |
 | [Architecture](docs/architecture.md) | How the code is laid out |
 | [Decisions](docs/decisions/README.md) | Why it is built this way |
 | [Basis](docs/basis.md) | Where every number comes from |

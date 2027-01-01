@@ -13,7 +13,7 @@ from ..domain.calendar import SCAN_WINDOW, seconds_since_scan, trading_day
 from ..domain.market import League, Quote, Venue
 from ..domain.records import Heartbeat, Mark, Strategy, StrategyStatus
 from ..domain.strategy import StrategySpec
-from ..ports import Clock, MarketData, ScoreFeed, StrategyStore
+from ..ports import Clock, MarketData, ScoreFeed, SourceUnavailable, StrategyStore
 from .desk import PAPER, Account, Block, desk_for
 from .engine import Engine
 from .snapshots import Snapshots, select
@@ -51,6 +51,7 @@ class Worker:
         self._snapshots = {v: Snapshots(data, scores) for v, data in venues.items()}
         self._told: set[tuple[int, str, Block]] = set()
         self._unread: set[tuple[int, str]] = set()  # held markets the user knows can't be read
+        self._down: set[Place] = set()
         self._engine = Engine(
             store, lambda q: venues[q.market.venue].book(q.market), desk_for(account, store, clock)
         )
@@ -62,6 +63,14 @@ class Worker:
         for (venue, league), here in jobs.items():
             try:
                 checked[venue] += self._pass(venue, league, here)
+                if (venue, league) in self._down:
+                    self._down.remove((venue, league))
+                    log.info("%s %s answers again", venue, league)
+            except SourceUnavailable as e:  # expected now and then. One line, not one every five seconds
+                if (venue, league) not in self._down:
+                    self._down.add((venue, league))
+                    log.warning("%s %s does not answer, trying again every pass: %s", venue, league, e)
+                failed.add(venue)
             except Exception:  # one venue being down must not stop exits on the other
                 log.exception("pass failed for %s %s, trying again", venue, league)
                 failed.add(venue)

@@ -10,7 +10,8 @@ from pydantic import BaseModel
 
 from ...application.backtest import Result
 from ...application.board import BoardGame, BoardView
-from ...application.service import AccountStatus, Preview, Round, Status
+from ...application.drafting import Reply
+from ...application.service import AccountStatus, Preview, Round, Service, Status
 from ...domain.account import AccountKind
 from ...domain.journal import Entry
 from ...domain.records import Heartbeat, Mark, Position, StrategyStatus
@@ -254,6 +255,23 @@ def detail(
             )
             for e in reversed(events)
         ],
+    )
+
+
+def show(svc: Service, sid: int) -> StrategyDetail:
+    s, latest = svc.status(sid), svc.latest(sid)
+    is_draft = s.strategy.live_version is None or s.draft_version is not None
+    draft = spec(latest.number, latest.spec) if is_draft else None
+    return detail(s, draft, list(svc.events(sid, 50)), svc.exit_prices)
+
+
+def reply(r: Reply, sid: int | None) -> ReplyView:
+    return ReplyView(
+        strategy_id=sid,
+        action=r.action,
+        message=r.message,
+        questions=r.questions,
+        assumptions=r.assumptions if r.action == "draft" else [],
     )
 
 
