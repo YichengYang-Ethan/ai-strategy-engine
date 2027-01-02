@@ -24,4 +24,4 @@ An outside review on 2026-12-29 read the code with one question: what happens to
 
 **One request pace per machine, added 2027-01-01.** A venue counts requests per address, but each process kept its own pace. With the page, a test and the worker running together Kalshi refused some requests, and the worker went up to 19 seconds without prices. Now they take turns through one small locked file, and a refusal holds everybody.
 
-That alone wasn't enough, because the pace itself was too fast. Six requests a second passed in short backtests and was refused in long ones. Four is the fastest that held for 20 seconds, so a long backtest now takes about half as long again, and the worker keeps its prices meanwhile.
+That alone wasn't enough, because the pace itself was too fast. Six requests a second passed in short backtests and was refused in long ones. Four is the fastest that held for 20 seconds, so a long backtest now takes about half as long again, and the worker was not refused once during a full acceptance run beside it.

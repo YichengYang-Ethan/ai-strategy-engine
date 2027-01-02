@@ -47,9 +47,8 @@ from strategy_engine.ports import SourceUnavailable
 
 PORT = 8399
 ROOT = Path(__file__).parents[1]
-KALSHI = Kalshi(
-    JsonClient(BASE, PER_SECOND, pace=SharedPace(httpx.URL(BASE).host))
-)  # shares its pace with the worker
+HTTP = JsonClient(BASE, PER_SECOND, pace=SharedPace(httpx.URL(BASE).host))  # shares its pace with the worker
+KALSHI = Kalshi(HTTP)
 SCORES = Espn()
 PROMPTS = {
     "price": "Buy $100 of the Lakers winning if their probability drops below 35%. "
@@ -336,7 +335,7 @@ class WideKalshi(Kalshi):
 
 def self_repair(r: Report, c: Chat) -> None:
     """The same rule twice. Once the spread limit is our default, once the user asked for it."""
-    wide = WideKalshi()
+    wide = WideKalshi(HTTP)
     svc = Service(
         SqliteStore(), {wide.venue: wide}, SCORES, CodexCli(), lambda: int(time.time()), SqliteStore
     )
