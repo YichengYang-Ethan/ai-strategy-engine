@@ -19,3 +19,4 @@ One page per choice that would be expensive to reverse: what was chosen, why, an
 | [0013](0013-words-to-rules.md) | Checking that words become the right rules |
 | [0014](0014-a-move-needs-two-real-prices.md) | A move needs two real prices |
 | [0015](0015-tools-for-other-agents.md) | Tools for other agents, without approval |
+| [0016](0016-one-container.md) | One container, behind one password |

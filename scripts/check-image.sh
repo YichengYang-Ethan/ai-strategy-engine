@@ -21,8 +21,10 @@ inside python - <<'PY'
 from strategy_engine.adapters.sqlite_store import SqliteStore
 from strategy_engine.domain.strategy import StrategySpec
 from strategy_engine.interfaces.config import Config
-spec = StrategySpec.model_validate({"name": "Kept", "universe": {"venue": "kalshi", "league": "NBA"},
-    "entry": [{"type": "price_level", "op": "below", "value": 0.35}], "position_usd": 10, "exit": {}, "risk": {}})
+spec = StrategySpec.model_validate({"name": "Kept", "position_usd": 10, "exit": {}, "entry_match": "all",
+    "universe": {"venue": "kalshi", "league": "NBA", "scope": "every_game"},
+    "entry": [{"type": "price_level", "op": "below", "value": 0.35}],
+    "risk": {"max_open_positions": 1, "max_entries_per_market": 1, "max_spread": 0.05, "max_slippage": 0.02}})
 SqliteStore(Config.from_env().database).create(spec, "check", 0)
 PY
 before=$(inside cat /data/worker.pid)
