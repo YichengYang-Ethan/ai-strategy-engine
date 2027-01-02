@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from ..domain.account import AccountKind
@@ -15,11 +15,13 @@ PORTS = {AccountKind.PAPER: 8321, AccountKind.DEMO: 8322, AccountKind.LIVE: 8323
 class Config:
     base: Path
     account: AccountKind = AccountKind.PAPER
+    password: str = field(default="", repr=False)  # only `se serve` needs one
 
     @classmethod
     def from_env(cls) -> Config:
         base = Path(os.environ.get("SE_HOME") or Path.home() / ".ai-strategy-engine")
-        return cls(base, AccountKind(os.environ.get("SE_ACCOUNT") or AccountKind.PAPER))
+        kind = AccountKind(os.environ.get("SE_ACCOUNT") or AccountKind.PAPER)
+        return cls(base, kind, os.environ.get("SE_PASSWORD", ""))
 
     @property
     def home(self) -> Path:

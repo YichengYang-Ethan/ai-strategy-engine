@@ -1,0 +1,14 @@
+services:
+  engine:
+    build: .
+    restart: unless-stopped # after a crash and after a reboot
+    stop_grace_period: 40s # the worker finishes its pass first
+    ports:
+      - "127.0.0.1:8321:8321" # put a proxy with HTTPS in front before you open it to others
+    environment:
+      SE_PASSWORD: ${SE_PASSWORD:?set a password of at least 16 characters}
+      CODEX_API_KEY: ${CODEX_API_KEY:-}
+    volumes:
+      - state:/data
+volumes:
+  state:

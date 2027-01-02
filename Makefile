@@ -1,4 +1,4 @@
-.PHONY: start check check-web fix live web api acceptance language
+.PHONY: start check check-web check-image fix live web api acceptance language
 start:  ## set everything up and open the page. Needs uv, Node and the Codex CLI
 	@for x in uv npm codex; do command -v $$x >/dev/null || { echo "Missing: $$x. See Try it in README.md"; exit 1; }; done
 	@codex login status >/dev/null 2>&1 || { echo "Sign in first: codex login"; exit 1; }
@@ -38,3 +38,6 @@ acceptance:  ## run the brief against the real model, markets, server and worker
 
 language:  ## compare what the real model makes of a few hundred phrases with the right answers
 	uv run python acceptance/language.py
+
+check-image:  ## build the image, run it, and check that it survives a crash and a restart. Needs Docker
+	./scripts/check-image.sh

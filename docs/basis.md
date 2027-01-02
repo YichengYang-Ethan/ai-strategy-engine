@@ -26,6 +26,8 @@ Every numeric constant in the code has a row here, and a test checks that. The k
 | `espn.KEEP_IDLE` | 5 min | Choice | Start times rarely move |
 | `espn.KEEP_FINAL` | 1 h | Choice | Finished games don't change |
 | `espn.KEEP_FAILED` | 30 s | Choice | Don't keep asking a feed that is down |
+| `server.LOOK_EVERY` | 5 s | Choice | As often as the worker looks at prices, so a dead worker costs about one or two passes |
+| `server.SHORTEST_PASSWORD` | 16 characters | Choice | There is no limit on wrong tries, so the password has to be too long to guess |
 | `http.LONGEST_WAIT` | 8 s | Choice | Doubling stops here |
 | Retries | 8 tries, doubling from 0.5 s | Measured | 5 tries gave up after 7 seconds when four backtests and two workers ran at once, 2026-12-29. 8 tries wait up to 31 seconds. Backing off is [AWS's advice](https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/). There is no jitter, because at most three processes ask: the page, the terminal chat and the worker. `Retry-After` is followed, up to 30 s. Only reads are retried |
 | `history_cache.FORMAT` | 1 | Choice | Raise it when the cached format or the cleaning rule changes |

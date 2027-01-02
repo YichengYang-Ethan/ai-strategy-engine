@@ -11,6 +11,7 @@ import sys
 import threading
 import time
 from collections.abc import Callable
+from contextlib import nullcontext
 from typing import Any
 
 from ..application.worker import run_forever
@@ -32,11 +33,12 @@ def running_pid(config: Config) -> int | None:
     return pid if MODULE in subprocess.run(ps, capture_output=True, text=True, check=False).stdout else None
 
 
-def start(config: Config) -> str:
+def start(config: Config, to_file: bool = True) -> str:
+    """Its log goes to a file, or on a server to the same place as everything else."""
     if pid := running_pid(config):
         return f"Worker already running (pid {pid})."
     config.home.mkdir(parents=True, exist_ok=True)
-    with config.worker_log.open("a") as out:
+    with config.worker_log.open("a") if to_file else nullcontext() as out:
         cmd = [sys.executable, "-m", MODULE, "worker", "run"]
         env = {**os.environ, "SE_HOME": str(config.base), "SE_ACCOUNT": config.account}
         p = subprocess.Popen(cmd, stdout=out, stderr=out, start_new_session=True, env=env)

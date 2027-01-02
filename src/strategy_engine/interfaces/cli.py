@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 from dataclasses import replace
 from datetime import datetime
@@ -21,6 +22,7 @@ from . import daemon, render
 from .agent_tools import create_server
 from .bootstrap import build_board, build_service, now, service_factory
 from .config import Config
+from .server import refusal, serve
 from .web.app import create_app
 
 CONFIRM = "real money"
@@ -138,6 +140,9 @@ def main() -> None:
     sub = p.add_subparsers(dest="cmd", required=True)
     sub.add_parser("chat", help="describe, test and manage strategies").add_argument("--strategy", type=int)
     sub.add_parser("web", help="open the web chat").add_argument("--port", type=int)
+    server = sub.add_parser("serve", help="page and worker on a server, behind SE_PASSWORD")
+    server.add_argument("--host", default="0.0.0.0")
+    server.add_argument("--port", type=int, default=os.environ.get("PORT"))  # many platforms choose the port
     sub.add_parser("mcp", help="offer the engine as tools to another AI agent, paper or demo only")
     sub.add_parser("status", help="show every strategy")
     sub.add_parser("worker", help="the background process").add_argument(
@@ -164,6 +169,10 @@ def main() -> None:
         print(f"{config.account.title()} account. Open http://127.0.0.1:{port}")
         app = create_app(config, service_factory(config), build_board(config))
         uvicorn.run(app, port=port, log_level="warning")
+    elif a.cmd == "serve":
+        if why := refusal(config):
+            sys.exit(why)
+        serve(config, a.host, a.port or config.port)
     elif a.cmd == "mcp":
         if config.account is AccountKind.LIVE:
             sys.exit("Agents can use the paper and demo accounts only.")

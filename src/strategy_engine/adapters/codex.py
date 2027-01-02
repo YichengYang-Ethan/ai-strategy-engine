@@ -1,8 +1,12 @@
-"""The signed-in Codex CLI as a language model. Read only, in an empty folder, no API key involved."""
+"""The Codex CLI as a language model. Read only, in an empty folder.
+
+It uses its own sign-in, or CODEX_API_KEY on a server. This code never sees either.
+"""
 
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import tempfile
 from collections.abc import Mapping
@@ -25,7 +29,15 @@ class CodexCli:
             cmd += ["--output-schema", str(schema_file), "-o", str(reply), "-"]
             try:
                 r = subprocess.run(
-                    cmd, input=prompt, capture_output=True, text=True, check=False, timeout=self._timeout
+                    cmd,
+                    input=prompt,
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                    timeout=self._timeout,
+                    env={
+                        k: v for k, v in os.environ.items() if not k.startswith("SE_")
+                    },  # our password is not its business
                 )
             except FileNotFoundError as e:
                 raise SourceUnavailable("the codex command is not installed") from e
