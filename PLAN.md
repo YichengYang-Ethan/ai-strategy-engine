@@ -83,7 +83,7 @@ As of 2027-01-01 all eight steps are built. [docs/acceptance.md](docs/acceptance
 - Live scores come from an undocumented ESPN endpoint and can lag. The halftime rule is only checked against finished games so far.
 - Orders can go to Kalshi only. Polymarket is paper only.
 - The order code has been filled on Kalshi's demo exchange, in an unemployment market. No NBA or NFL strategy has been filled there, because Kalshi refused sports orders from where it was tested. Live has never been used.
-- The worker runs on one machine. It pauses while the computer sleeps and has to be started again after a reboot. The log says how long nothing was checked.
+- The worker runs on one machine. On a laptop it pauses with the laptop. On a server it is started again after a crash or a reboot ([deploy.md](docs/deploy.md)). The log says how long nothing was checked.
 - A restart clears the recent prices, so a momentum rule waits until its window has filled again.
 - Quotes are polled over REST. A websocket feed is a later step.
 

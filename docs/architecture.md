@@ -27,6 +27,7 @@ Imports only point down. Adapters and application can't import each other. `make
 | How is a Polymarket field read? | `adapters/polymarket.py`, and nowhere else |
 | What is stored? | `domain/records.py` for the shape, `adapters/sqlite_store.py` for the tables |
 | What does the page receive? | `interfaces/web/views.py`. The TypeScript types come from it |
+| What runs on a server? | `interfaces/server.py`, and the `Dockerfile` |
 | What can another agent do? | `interfaces/agent_tools.py` |
 | Which classes are really used? | `interfaces/bootstrap.py` |
 

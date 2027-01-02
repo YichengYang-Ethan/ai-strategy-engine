@@ -53,6 +53,8 @@ A backtest covers 7 to 16 games. Use it to check that the rules do what you mean
 | Stop everything | `uv run se worker stop`. **Stop losses stop too**, because nothing is checking prices |
 | Start again after a reboot | `uv run se worker start`. It picks up its open positions and doesn't buy twice |
 
+To keep it running without your computer, use a server ([deploy.md](deploy.md)).
+
 You can close the page and the server. The worker keeps going as long as the computer is awake.
 
 ## A4. When something looks wrong
@@ -105,6 +107,7 @@ Where this project stands: paper has traded live games. Demo has filled one buy 
 |---|---|
 | The page | `make check-web` |
 | The web API | `make api`, then `make check-web` |
+| The image or server mode | `make check-image`, or let CI run it |
 | A venue adapter | `make live` |
 | Chat, server or worker | `make acceptance`, about three minutes |
 | The prompt or the strategy fields | `make language`, and `make acceptance` |
@@ -121,6 +124,7 @@ Where this project stands: paper has traded live games. Demo has filled one buy 
 | Change what other agents can do | `interfaces/agent_tools.py`. Never add a tool that approves |
 | Add a risk limit | `Risk` in `domain/strategy.py`, and `_blocked_by` in `application/engine.py` |
 | Change how orders are sent | `application/desk.py` for the steps, `adapters/kalshi_orders.py` for what Kalshi receives |
+| Change the server mode | `interfaces/server.py`, `Dockerfile` and `compose.yaml` |
 | Add a league | `League` in `domain/market.py`, and the maps in the three adapters |
 | Use another model | A class with `complete()`, swapped in at `interfaces/bootstrap.py` |
 | Change a database table | Add a step at the end of `MIGRATIONS`. Never edit an old one |

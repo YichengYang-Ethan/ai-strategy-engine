@@ -42,7 +42,7 @@ It checks what is missing, installs the rest, builds the page and serves it. The
 
 Open http://127.0.0.1:8321 and type an idea. The agent asks about anything unclear, writes the strategy, finds the markets it applies to, and tests it on finished games. If a limit that you never asked for kept it from trading, it changes that limit and tests again. Nothing runs until you press Activate.
 
-A background worker then checks the strategy every 5 seconds. It keeps running after the page and the server are closed. `uv run se status` shows every strategy, and `uv run se worker stop` stops the worker. It runs on this computer, so it pauses while the computer sleeps and has to be started again after a reboot.
+A background worker then checks the strategy every 5 seconds. It keeps running after the page and the server are closed. `uv run se status` shows every strategy, and `uv run se worker stop` stops the worker. It runs on this computer, so it pauses while the computer sleeps and has to be started again after a reboot. On a server it runs all day and comes back by itself: `docker compose up` ([how](docs/deploy.md)).
 
 The same chat works in a terminal with `uv run se chat`. Another AI agent can use the engine as tools through `uv run se mcp` ([how](docs/integration.md)). It can draft, test and pause. Only a person can approve.
 
@@ -109,6 +109,7 @@ Prices, order books and history come from the public APIs of Kalshi and Polymark
 ```bash
 make check        # Python: lint, types, layers, tests
 make check-web    # page: lint, tests, types, build
+make check-image  # builds the image, kills the worker, restarts it. Needs Docker
 make live         # reads the real APIs and compares results between the two venues
 make acceptance   # the brief, end to end. Takes about three minutes and uses the model
 ```
@@ -118,6 +119,7 @@ make acceptance   # the brief, end to end. Takes about three minutes and uses th
 | Document | What is in it |
 |---|---|
 | [SOP](docs/sop.md) ([Chinese](docs/sop.zh-CN.md)) | How to run it and how to change it, step by step |
+| [Deploy](docs/deploy.md) | How to run it on a server, and what happens when something breaks |
 | [Integration](docs/integration.md) | How another agent uses it, and what fitting it into Kosmos Zero would take |
 | [Architecture](docs/architecture.md) | How the code is laid out |
 | [Decisions](docs/decisions/README.md) | Why it is built this way |
