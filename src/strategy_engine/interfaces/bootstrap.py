@@ -14,7 +14,7 @@ from ..adapters.codex import CodexCli
 from ..adapters.espn import Espn
 from ..adapters.history_cache import CachedHistory
 from ..adapters.http import JsonClient
-from ..adapters.kalshi import Kalshi
+from ..adapters.kalshi import PER_SECOND, Kalshi
 from ..adapters.kalshi_orders import DEMO, LIVE, ROOT, KalshiOrders, KeyProblem
 from ..adapters.pace import SharedPace
 from ..adapters.polymarket import CLOB, DATA, GAMMA, Polymarket
@@ -46,11 +46,11 @@ def venues(config: Config, **patience: Any) -> dict[Venue, MarketData]:
     match config.account:
         case AccountKind.PAPER:
             books = Polymarket(client(GAMMA, 10), client(CLOB, 10), client(DATA, 10))
-            adapters = [Kalshi(client(LIVE + ROOT, 6)), books]
+            adapters = [Kalshi(client(LIVE + ROOT, PER_SECOND)), books]
         case AccountKind.DEMO:
-            adapters = [Kalshi(client(DEMO + ROOT, 6), past=client(LIVE + ROOT, 6))]
+            adapters = [Kalshi(client(DEMO + ROOT, PER_SECOND), past=client(LIVE + ROOT, PER_SECOND))]
         case AccountKind.LIVE:
-            adapters = [Kalshi(client(LIVE + ROOT, 6))]
+            adapters = [Kalshi(client(LIVE + ROOT, PER_SECOND))]
     return {a.venue: CachedHistory(a, config.history) for a in adapters}
 
 

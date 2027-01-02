@@ -22,4 +22,6 @@ An outside review on 2026-12-29 read the code with one question: what happens to
 
 **Not solved here.** The worker is a process on one machine. A closed laptop pauses it, and after a reboot it has to be started again. On a server both are solved ([0016](0016-one-container.md)). A restart also clears the recent prices, so a momentum rule sees nothing until its window has filled again.
 
-**One request pace per machine, added 2027-01-01.** A venue counts requests per address, but each process kept its own pace. With the page, a test and the worker running together Kalshi refused some requests, and the worker went up to 19 seconds without prices. Now they take turns through one small locked file, and a refusal holds everybody. A backtest asks with four threads, so the worker waits behind a handful of requests, about a second, and no longer behind refusals.
+**One request pace per machine, added 2027-01-01.** A venue counts requests per address, but each process kept its own pace. With the page, a test and the worker running together Kalshi refused some requests, and the worker went up to 19 seconds without prices. Now they take turns through one small locked file, and a refusal holds everybody.
+
+That alone wasn't enough, because the pace itself was too fast. Six requests a second passed in short backtests and was refused in long ones. Four is the fastest that held for 20 seconds, so a long backtest now takes about half as long again, and the worker keeps its prices meanwhile.

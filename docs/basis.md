@@ -15,7 +15,7 @@ Every numeric constant in the code has a row here, and a test checks that. The k
 | `kalshi.FEE_UNIT` | $0.0001 | Doc | [Fee rounding](https://docs.kalshi.com/getting_started/fee_rounding), direct members |
 | `kalshi.MAX_PERIODS` | 5,000 | Doc | Candlesticks: a longer span is rejected with a 400 |
 | `kalshi.PAGE` | 1,000 | Measured | Accepted and paged correctly, 2026-12-29 |
-| Kalshi pace | 6 a second | Measured | The backtests of 2026-12-29 ran at this pace without failing. Limits without a login are not published. On 2027-01-01 three processes at 6 a second each were refused, and the worker missed up to 19 s. Since then all processes on a machine share one pace |
+| `kalshi.PER_SECOND` | 4 | Measured | History requests without a login, 2027-01-01: 79 in 20 s at 4 a second and none refused. At 5 a second the first refusal came after 10 s, at 6 after 4 to 6 s. Kalshi refills a budget steadily and lets short bursts through ([rate limits](https://docs.kalshi.com/getting_started/rate_limits)), but publishes no number for calls without a login. All processes on a machine share this pace |
 | `pace.STALE` | 120 s | Choice | Longer than any real wait: 30 s from `Retry-After`, plus the queue. Anything further ahead is left from before a reboot |
 | `polymarket.PAGE` | 100 | Measured | 200 asked for, 100 returned, 2026-12-29 |
 | `polymarket.MAX_SPAN` | 15 days | Doc | [Price history](https://docs.polymarket.com/api-reference/data-api/overview) |

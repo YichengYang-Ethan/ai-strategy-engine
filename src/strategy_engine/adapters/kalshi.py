@@ -18,6 +18,7 @@ TAKER_RATE = D("0.07")  # times the series' fee_multiplier
 FEE_UNIT = D("0.0001")  # direct members' balances are kept to a hundredth of a cent
 MAX_PERIODS = 5000  # most candles one request may span
 PAGE = 1000
+PER_SECOND = 4  # requests without a login, for everything on this machine together
 
 Raw = dict[str, Any]
 
@@ -46,8 +47,7 @@ class Kalshi:
 
     def __init__(self, http: JsonClient | None = None, past: JsonClient | None = None):
         """`past` reads finished games and price history, when that is not the exchange being traded on."""
-        # Limits for calls without a login are not published. League-wide backtests run fine at this pace.
-        self._http = http or JsonClient(BASE, per_second=6)
+        self._http = http or JsonClient(BASE, PER_SECOND)
         self._past = past or self._http
         self._fees: dict[League, FeeModel] = {}
 
