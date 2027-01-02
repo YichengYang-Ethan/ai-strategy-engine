@@ -21,3 +21,5 @@ An outside review on 2026-12-29 read the code with one question: what happens to
 **Cost.** Two threads write to one SQLite file. Writes are short and wait for each other, which is fine at one pass every five seconds. A server with many users needs another store.
 
 **Not solved here.** The worker is a process on one machine. A closed laptop pauses it, and after a reboot it has to be started again. On a server both are solved ([0016](0016-one-container.md)). A restart also clears the recent prices, so a momentum rule sees nothing until its window has filled again.
+
+**One request pace per machine, added 2027-01-01.** A venue counts requests per address, but each process kept its own pace. With the page, a test and the worker running together Kalshi refused some requests, and the worker went up to 19 seconds without prices. Now they take turns through one small locked file, and a refusal holds everybody. A backtest asks with four threads, so the worker waits behind a handful of requests, about a second, and no longer behind refusals.

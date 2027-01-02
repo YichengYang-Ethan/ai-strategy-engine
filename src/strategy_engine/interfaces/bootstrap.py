@@ -7,6 +7,8 @@ from collections.abc import Callable
 from decimal import Decimal
 from typing import Any
 
+import httpx
+
 from ..adapters import permit_file
 from ..adapters.codex import CodexCli
 from ..adapters.espn import Espn
@@ -14,6 +16,7 @@ from ..adapters.history_cache import CachedHistory
 from ..adapters.http import JsonClient
 from ..adapters.kalshi import Kalshi
 from ..adapters.kalshi_orders import DEMO, LIVE, ROOT, KalshiOrders, KeyProblem
+from ..adapters.pace import SharedPace
 from ..adapters.polymarket import CLOB, DATA, GAMMA, Polymarket
 from ..adapters.sqlite_store import SqliteStore
 from ..application.board import Board
@@ -37,7 +40,7 @@ def venues(config: Config, **patience: Any) -> dict[Venue, MarketData]:
     """Orders can only be placed on Kalshi, so the other accounts see nothing else."""
 
     def client(url: str, per_second: float) -> JsonClient:
-        return JsonClient(url, per_second, **patience)
+        return JsonClient(url, per_second, pace=SharedPace(httpx.URL(url).host), **patience)
 
     adapters: list[MarketData]
     match config.account:

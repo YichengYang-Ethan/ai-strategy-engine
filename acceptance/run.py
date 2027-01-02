@@ -27,8 +27,10 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from strategy_engine.adapters.codex import CodexCli
 from strategy_engine.adapters.espn import Espn
-from strategy_engine.adapters.kalshi import Kalshi
+from strategy_engine.adapters.http import JsonClient
+from strategy_engine.adapters.kalshi import BASE, Kalshi
 from strategy_engine.adapters.kalshi_orders import DEMO, KalshiOrders
+from strategy_engine.adapters.pace import SharedPace
 from strategy_engine.adapters.sqlite_store import SqliteStore
 from strategy_engine.application.backtest import Replay, load
 from strategy_engine.application.service import NotAllowed, Service
@@ -45,7 +47,10 @@ from strategy_engine.ports import SourceUnavailable
 
 PORT = 8399
 ROOT = Path(__file__).parents[1]
-KALSHI, SCORES = Kalshi(), Espn()  # shared, because the rate limit is per client
+KALSHI = Kalshi(
+    JsonClient(BASE, per_second=6, pace=SharedPace(httpx.URL(BASE).host))
+)  # shares its pace with the worker
+SCORES = Espn()
 PROMPTS = {
     "price": "Buy $100 of the Lakers winning if their probability drops below 35%. "
     "Take profit at 60% and cut losses at 20%.",

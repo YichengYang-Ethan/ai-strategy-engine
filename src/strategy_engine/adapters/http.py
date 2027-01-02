@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import threading
 import time
 from collections.abc import Mapping
 from typing import Any
@@ -10,6 +9,7 @@ from typing import Any
 import httpx
 
 from ..ports import SourceUnavailable
+from .pace import Pace
 
 RETRY_ON = {429, 500, 502, 503, 504}
 LONGEST_WAIT = 8.0  # seconds between two tries
@@ -24,28 +24,16 @@ class JsonClient:
         timeout: float = 10,
         attempts: int = 8,
         transport: httpx.BaseTransport | None = None,
+        pace: Pace | None = None,
     ):
         self._http = httpx.Client(base_url=base_url, timeout=timeout, transport=transport)
         self._gap, self._attempts = 1 / per_second, attempts
-        self._next_at, self._lock = 0.0, threading.Lock()
-
-    def _wait_turn(self) -> None:
-        """Space requests out across threads."""
-        with self._lock:
-            now = time.monotonic()
-            at = max(now, self._next_at)
-            self._next_at = at + self._gap
-        time.sleep(at - now)
-
-    def _back_off(self, seconds: float) -> None:
-        """Every thread waits, not only the one that was refused."""
-        with self._lock:
-            self._next_at = max(self._next_at, time.monotonic() + seconds)
+        self._pace = pace or Pace()
 
     def get(self, path: str, params: Mapping[str, Any] | None = None) -> Any:
         problem, wait = "", 0.0
         for attempt in range(self._attempts):
-            self._wait_turn()
+            time.sleep(max(0.0, self._pace.turn(self._gap)))
             try:
                 r = self._http.get(path, params=dict(params or {}))
             except httpx.TransportError as e:
@@ -57,7 +45,7 @@ class JsonClient:
                 if r.status_code not in RETRY_ON:
                     break
             if attempt + 1 < self._attempts:
-                self._back_off(max(wait, min(0.5 * 2**attempt, LONGEST_WAIT)))
+                self._pace.back_off(max(wait, min(0.5 * 2**attempt, LONGEST_WAIT)))
         raise SourceUnavailable(f"{self._http.base_url.host}{path}: {problem}")
 
 
